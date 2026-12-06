@@ -60,7 +60,13 @@ Aster Phone ${VER} —— ARM64 原创移动系统（无 Linux / 无 BSD 代码�
     -device virtio-keyboard-device -device virtio-tablet-device \\
     -drive if=none,file=disk/aster-data.img,format=raw,id=d0,file.locking=off \\
     -device virtio-blk-device,drive=d0 \\
-    -device loader,file=boot/aster-boot-disk.elf,cpu-num=0
+    -kernel boot/aster-boot-disk.elf
+
+【两个常踩的坑】
+  - 别用 -device virtio-gpu-pci：Aster 驱动的是 virtio-mmio，要 -device virtio-gpu-device，
+    否则内核找不到 GPU，屏幕一直停在 "Guest has not initialized the display"。
+  - 别用 -cdrom 指望 ISO 自己引导：Aster 是裸机加载，ISO 是发行介质，要用 -kernel 传 ELF。
+  - 盘引导用 -kernel 加载 aster-boot-disk.elf；用 -device loader 会和 DTB 区重叠报错。
 
 【输入】
 触摸：鼠标拖拽即拖动；单击即点按。返回：点应用左上角箭头。

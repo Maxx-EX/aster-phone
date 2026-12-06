@@ -76,7 +76,9 @@
 | 文件 | 说明 |
 |---|---|
 | `aster-os-1.1.1.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
-| `aster-os-1.1.1-virt.img` | 8 MiB AsterFS 数据盘，配合 `boot/aster-boot-disk.elf` 可验证"引导器读盘 → 验签 → 启动" |
+| `aster-os-1.1.1-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.1.elf` 可验证"引导器读盘 → 验签 → 启动" |
+| `aster-boot-1.1.1.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
+| `aster-boot-disk-1.1.1.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
 
 ```bash
 sh tools/mkrelease-phone.sh 1.1.1     # 重新打包 ISO + IMG
@@ -109,6 +111,35 @@ qemu-system-aarch64 -M virt -cpu cortex-a72 -m 512M -smp 1 \
 QEMU 6.2 的 HMP 没有 `input-send-event`，触摸必须走 QMP：`tools/phone-qmp.py` 封装了
 `shot / tap / drag / key / text`；`tools/phone-demo.py` 是演示视频的录制脚本（动作后静默 0.5s 再截帧，
 否则 screendump 抢 vCPU 会丢手势）。
+
+## 在 Termux / 手机上跑（VNC）
+
+Termux 里不需要 ISO，也不需要 root 挂载：直接下内核 ELF 就行。
+
+```bash
+pkg install qemu-system-aarch64-headless
+# 从 Release 下 aster-boot-1.1.1.elf 到当前目录
+sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /path/to/elf
+# 手机装任意 VNC 客户端，连 127.0.0.1:5901
+```
+
+脚本会先找 `qemu-system-aarch64`，有 full 版就直接复用，不会硬装互斥的 headless 变体；
+找不到才提示装哪个包。
+
+从数据盘启动（引导器读 `kernel.0..n` → L1/L2/L3 验签 → 跳 EL1）：
+
+```bash
+sh tools/termux-phone.sh --disk aster-os-1.1.1-virt.img
+```
+
+**两个常踩的坑**（黑屏、只显示 `Guest has not initialized the display (yet)` 基本都是这两条）：
+
+| 现象 | 原因 | 正确做法 |
+|---|---|---|
+| 屏幕一直 `Guest has not initialized the display` | 用了 `-device virtio-gpu-pci` | Aster 驱动的是 **virtio-mmio**，必须 `-device virtio-gpu-device` |
+| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.1.elf` |
+| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.1.elf` |
+| 有画面但没触摸 | 漏了 `-device virtio-tablet-device` | 触摸走 tablet 绝对坐标 |
 
 ## 结构
 

@@ -65,6 +65,27 @@ pub fn boot_ok() -> bool {
     unsafe { BOOT_HASH_OK && BOOT_EX3_OK }
 }
 
+// 开发者选项：规范 8.6 / 10.5 —— 默认隐藏，只能从「关于本机」连点版本号解锁
+static mut DEV_ON: bool = false;
+static mut DEV_TAPS: u8 = 0;
+
+pub fn dev_on() -> bool { unsafe { DEV_ON } }
+
+/// 返回 true 表示这一次点击刚好解锁（调用方刷新并弹提示）
+pub fn dev_tap() -> bool {
+    unsafe {
+        if DEV_ON { return false; }
+        DEV_TAPS += 1;
+        if DEV_TAPS >= 5 {
+            DEV_ON = true;
+            toast("开发者选项已解锁");
+            return true;
+        }
+        if DEV_TAPS >= 3 { toast("再点两次解锁开发者选项"); }
+        false
+    }
+}
+
 fn toast(msg: &'static str) {
     unsafe {
         TOAST_MSG = msg;
@@ -212,7 +233,7 @@ fn render(now: u64) {
 fn app_cell(x: i32, y: i32) -> i8 {
     let s = ui::ICON_S;
     let mut i: i32 = 0;
-    while i < apps::COUNT as i32 {
+    while i < apps::HOME_COUNT {
         let (ix, iy) = ui::grid_pos(i);
         // 命中区比图标略大：左右各 20、上 18、下留出标签高度
         if x >= ix - 20 && x < ix + s + 20 && y >= iy - 18 && y < iy + s + 46 {
@@ -394,6 +415,7 @@ fn on_tap(x: i32, y: i32, now: u64) {
                     3 => { APP = 12; }
                     4 => { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
                     5 => { toast("系统已挂起"); }
+                    7 => { APP = 16; }
                     _ => {}
                 }
             }

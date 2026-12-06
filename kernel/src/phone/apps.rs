@@ -7,7 +7,9 @@ use super::paint::{self, text, text_c, text_r, text_w, H, W};
 use super::theme::{ACCENT, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use super::ui;
 
-pub const COUNT: usize = 16;
+pub const COUNT: usize = 17;
+/// 桌面只展示 16 个用户应用；开发者选项只能从设置进入（规范 10.5）
+pub const HOME_COUNT: i32 = 16;
 
 pub fn meta(i: u8) -> (&'static str, u8) {
     match i {
@@ -26,7 +28,8 @@ pub fn meta(i: u8) -> (&'static str, u8) {
         12 => ("关于", icons::ABOUT),
         13 => ("星语", icons::XING),
         14 => ("触控", icons::TOUCH),
-        _ => ("锁屏", icons::LOCK),
+        15 => ("锁屏", icons::LOCK),
+        _ => ("开发者", icons::TERM),
     }
 }
 
@@ -353,16 +356,17 @@ fn calc_hit(x: i32, y: i32, dy: i32) {
 
 const SET_RH: i32 = 100;
 const SET_TITLE: [&str; 4] = ["连接", "安全与权限", "个性化", "系统"];
-const SET_CNT: [i32; 4] = [2, 2, 3, 1];
-const SET_ROWS: [(&str, &str, u8); 8] = [
+const SET_CNT: [i32; 4] = [2, 2, 1, 2];
+// 规范 10.1：设置项必须有稳定 ID、标题、副标题、当前值、控件类型。
+// 行号即 ID（0..6），开发者选项只有在关于页连点版本号后出现（规范 8.6 / 10.5）。
+const SET_ROWS: [(&str, &str, u8); 7] = [
     ("无线网络", "virtio-net · DHCP", icons::WIFI),
-    ("移动数据", "5G · 1.2 GB / 20 GB", icons::DATA),
+    ("移动数据", "模拟蜂窝 · 计费演示", icons::DATA),
     ("权限中心", "6 个应用 · 24 项授权", icons::SHIELD),
     ("类 root 权限", "终端直通内核 ABI", icons::POWER),
     ("壁纸", "四套深空配色", icons::XING),
-    ("触控调试", "显示触点环", icons::TOUCH),
-    ("开机动画", "星芒生长 2.5s", icons::ANIM),
     ("关于本机", "Aster Phone 1.1", icons::ABOUT),
+    ("开发者选项", "已解锁 · 调试与诊断", icons::TERM),
 ];
 
 fn set_panel_top(dy: i32, g: i32) -> i32 {
@@ -378,15 +382,17 @@ fn set_panel_top(dy: i32, g: i32) -> i32 {
 fn set_row_y(dy: i32, i: i32) -> i32 {
     if i < 2 { set_panel_top(dy, 0) + i * SET_RH }
     else if i < 4 { set_panel_top(dy, 1) + (i - 2) * SET_RH }
-    else if i < 7 { set_panel_top(dy, 2) + (i - 4) * SET_RH }
-    else { set_panel_top(dy, 3) }
+    else if i == 4 { set_panel_top(dy, 2) }
+    else { set_panel_top(dy, 3) + (i - 5) * SET_RH }
 }
 
 fn set_group(dy: i32, g: i32, from: i32) {
     let label_y = set_panel_top(dy, g) - 44;
     text(40, label_y, SET_TITLE[g as usize], 16, TEXT3);
     let top = set_panel_top(dy, g);
-    let cnt = SET_CNT[g as usize];
+    // 「系统」组的开发者选项只在解锁后出现（规范 10.5：默认不暴露调试入口）
+    let mut cnt = SET_CNT[g as usize];
+    if g == 3 && !super::dev_on() { cnt = 1; }
     pages::card(28, top, W - 56, cnt * SET_RH, 30);
     let mut i = 0;
     while i < cnt {
@@ -394,7 +400,9 @@ fn set_group(dy: i32, g: i32, from: i32) {
         if i > 0 {
             paint::rect_a(112, y, W - 56 - 84, 1, 0xFFFFFF, 12);
         }
-        let r = SET_ROWS[(from + i) as usize];
+        let idx0 = from + i;
+        if idx0 == 6 && !super::dev_on() { break; }
+        let r = SET_ROWS[idx0 as usize];
         icons::draw(r.2, 46, y + (SET_RH - 36) / 2, 36, ACCENT);
         text(104, y + 22, r.0, 24, TEXT);
         text(104, y + 58, r.1, 16, TEXT3);
@@ -408,9 +416,9 @@ fn set_group(dy: i32, g: i32, from: i32) {
                 let on = pages::root_enabled();
                 pages::switch(W - 108, y + SET_RH / 2 - 21, on);
             }
-            5 => {
-                let on = super::debug_touch();
-                pages::switch(W - 108, y + SET_RH / 2 - 21, on);
+            6 => {
+                text_r(W - 76, y + 30, "已解锁", 16, AMBER);
+                icons::draw(icons::CHEV, W - 54, y + 34, 28, TEXT3);
             }
             4 => {
                 let names = ["深空", "极光", "暮色", "石墨"];
@@ -429,14 +437,14 @@ fn app_settings(dy: i32) {
     set_group(dy, 0, 0);
     set_group(dy, 1, 2);
     set_group(dy, 2, 4);
-    set_group(dy, 3, 7);
+    set_group(dy, 3, 5);
     text_c(W / 2, dy + 1180, "Aster Phone 1.1 · Rust no_std · 无定工作室", 16, TEXT3);
     text_c(W / 2, dy + 1210, "720x1560 · virtio-gpu · 纯 CPU 光栅", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
     let mut i = 0;
-    while i < 8 {
+    while i < 7 {
         let yy = set_row_y(dy, i);
         if y >= yy && y < yy + SET_RH {
             match i {
@@ -445,9 +453,8 @@ fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
                 2 => { return 13; }
                 3 => { pages::root_toggle(); }
                 4 => { super::cycle_wall(); }
-                5 => { super::toggle_debug_touch(); }
-                6 => { super::replay_bootanim(); }
-                _ => { return 5; }
+                5 => { return 3; }
+                _ => { return 7; }
             }
             return 6;
         }
@@ -741,29 +748,54 @@ fn app_files(dy: i32) {
 
 fn app_about(dy: i32) {
     // 标志
-    paint::glow(W / 2, dy + 220, 150, PINK, 90);
-    icons::draw(icons::STAR, W / 2 - 48, dy + 172, 96, PINK);
-    text_c(W / 2, dy + 296, "Aster Phone", 32, TEXT);
-    text_c(W / 2, dy + 336, "1.0 · 星芒", 16, TEXT3);
+    paint::glow(W / 2, dy + 210, 150, PINK, 90);
+    icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
+    text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
+    // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
+    text_c(W / 2, dy + 324, "1.1.1 · 星芒", 16, TEXT3);
 
-    let rows: [(&str, &str); 7] = [
+    let rows: [(&str, &str); 6] = [
         ("内核", "aster-kernel 0.1.0"),
         ("架构", "AArch64 · 裸机"),
         ("显示", "720x1560 XRGB8888"),
         ("输入", "virtio-tablet 触摸"),
-        ("引导", "自研 bootloader + AVP"),
-        ("校验", "SHA-256 / EX3 双签"),
+        ("引导", "ASTER-BOOT · AVP"),
         ("许可", "MIT · 无定工作室"),
     ];
     let mut i = 0;
-    while i < 7 {
-        let y = dy + 400 + i as i32 * 66;
+    while i < 6 {
+        let y = dy + 380 + i as i32 * 62;
         text(40, y, rows[i].0, 16, TEXT3);
         text_r(W - 40, y - 1, rows[i].1, 32, TEXT2);
-        if i < 6 { paint::rect(40, y + 44, W - 80, 1, 0x161E29); }
+        paint::rect(40, y + 42, W - 80, 1, 0x161E29);
         i += 1;
     }
-    text_c(W / 2, dy + 900, "Aster OS · 手机形态移植", 16, TEXT3);
+
+    // 运行环境：规范 8.10 / 11.1 —— 必须如实标注模拟环境，不能写成真机
+    text(40, dy + 780, "运行环境", 16, TEXT3);
+    pages::card(28, dy + 806, W - 56, 150, 26);
+    text(48, dy + 826, "QEMU virt · TCG 软件模拟", 24, TEXT);
+    text(48, dy + 862, "无 KVM · 无真实射频/传感器 · 未上真机", 16, TEXT3);
+    text(48, dy + 894, "能力边界以本页与 README 为准，不宣称硬件已验收", 16, TEXT3);
+
+    // 安全状态：规范 9.12 —— 未实现的能力必须显示未实现，不能一律 PASS
+    text(40, dy + 992, "安全状态", 16, TEXT3);
+    pages::card(28, dy + 1018, W - 56, 262, 26);
+    let sec: [(&str, &str, bool); 4] = [
+        ("引导镜像 SHA-256", "已校验 PASS", true),
+        ("EX3 签名链", "已绑定 PASS", true),
+        ("存储加密", "未实现", false),
+        ("锁屏 PIN / 生物识别", "未实现", false),
+    ];
+    let mut k = 0;
+    while k < 4 {
+        let y = dy + 1040 + k as i32 * 60;
+        text(48, y + 6, sec[k].0, 24, TEXT);
+        text_r(W - 48, y + 10, sec[k].1, 16, if sec[k].2 { GREEN } else { TEXT3 });
+        if k < 3 { paint::rect(48, y + 46, W - 96, 1, 0xFFFFFF); }
+        k += 1;
+    }
+    text_c(W / 2, dy + 1310, "Aster OS · 手机形态移植 · 无定工作室", 16, TEXT3);
 }
 
 // ---------------- 8 星语 ----------------
@@ -927,6 +959,7 @@ pub fn draw(id: u8, dy: i32) {
         12 => app_about(dy),
         13 => app_xing(dy),
         14 => app_touch(dy),
+        16 => pages::app_dev(dy),
         _ => {}
     }
 }
@@ -942,6 +975,13 @@ pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
         9 => pages::net_hit(x, y, dy),
         10 => pages::perm_hit(x, y, dy),
         11 => pages::update_hit(x, y, dy),
+        16 => pages::dev_hit(x, y, dy),
+        12 => {
+            if y > dy + 300 && y < dy + 350 {
+                if super::dev_tap() { return 6; }
+            }
+            6
+        }
         14 => {
             if y > dy + 1150 && y < dy + 1234 && x > (W - 240) / 2 && x < (W + 240) / 2 {
                 unsafe { TRAIL_N = 0; }

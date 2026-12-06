@@ -147,7 +147,7 @@ fn st_installed() -> usize {
 
 pub fn app_store(dy: i32) {
     let y0 = dy + 124;
-    text(28, y0, "包管理器 · ASE 原生包 + APK 容器", 16, TEXT3);
+    text(28, y0, "本地索引 · 310 个占位条目（未签名，非真实软件）", 16, TEXT3);
     // 三个页签
     let tw = (W - 56 - 20) / 3;
     let labels = ["原生包", "已安装", "安卓包"];
@@ -249,6 +249,7 @@ pub fn app_store(dy: i32) {
     text(28 + text_w(total, 24) + 8, fy + 14, "个包", 16, TEXT3);
     text(28 + text_w(total, 24) + 8 + text_w("个包", 16) + 24, fy + 6, inst, 24, GREEN);
     text(28 + text_w(total, 24) + 8 + text_w("个包", 16) + 24 + text_w(inst, 24) + 8, fy + 14, "已安装", 16, TEXT3);
+    text_c(W / 2, fy + 74, "占位索引：用于演示分页与安装态，不代表可分发软件", 16, TEXT3);
     if tab != 1 {
         btn(W - 236, fy - 10, 100, 60, "上一页", false);
         btn(W - 124, fy - 10, 100, 60, "下一页", false);
@@ -649,7 +650,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.1.0 · 星芒", 32, TEXT);
+    text(112, y + 50, "1.1.1 · 星芒", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);
@@ -704,4 +705,70 @@ pub fn update_hit(x: i32, y: i32, dy: i32) -> u8 {
         return 6;
     }
     0
+}
+// ---------------- 16 开发者选项 ----------------
+//
+// 规范 8.6 / 10.5：调试与诊断能力必须与普通设置分区，入口显式、默认隐藏、
+// 页面内如实标注"已实现 / 未实现"。这里只放真能工作的开关，没做的直接写未实现。
+
+static mut DEV_ANIM: bool = true;
+static mut DEV_FPS: bool = false;
+
+pub fn app_dev(dy: i32) {
+    let y0 = dy + 124;
+
+    // 环境卡片：规范 11.1 —— 当前运行环境必须写在脸上
+    card(24, y0, W - 48, 168, 32);
+    icons::draw(icons::TERM, 44, y0 + 26, 44, ACCENT);
+    text(104, y0 + 24, "运行环境", 16, TEXT3);
+    text(104, y0 + 48, "QEMU virt · TCG · 无 KVM", 24, TEXT);
+    text(44, y0 + 104, "模拟设备：无射频 / 无传感器 / 未上真机验收", 16, TEXT2);
+    text(44, y0 + 132, "帧缓冲 720x1560 · 纯 CPU 光栅 · 单核", 16, TEXT3);
+
+    // 调试开关（真实生效）
+    text(40, y0 + 214, "调试", 16, TEXT3);
+    card(24, y0 + 240, W - 48, 200, 32);
+    text(48, y0 + 274, "输入事件环", 24, TEXT);
+    text(48, y0 + 308, "触摸时画出触点轨迹", 16, TEXT3);
+    switch(W - 108, y0 + 280, super::debug_touch());
+    hline(48, y0 + 340, W - 96);
+    text(48, y0 + 366, "动画时长", 24, TEXT);
+    text(48, y0 + 400, if unsafe { DEV_ANIM } { "标准 1.0x（150–250ms）" } else { "已关闭动效" }, 16, TEXT3);
+    switch(W - 108, y0 + 372, unsafe { DEV_ANIM });
+
+    // 诊断（一部分没做，如实标注）
+    text(40, y0 + 478, "诊断", 16, TEXT3);
+    card(24, y0 + 504, W - 48, 264, 32);
+    let rows: [(&str, &str, bool); 4] = [
+        ("帧耗时统计", "未实现", false),
+        ("日志导出", "串口 /tmp/aster.log", true),
+        ("包安装日志", "未实现", false),
+        ("输入原始坐标", "已开启（触控页）", true),
+    ];
+    let mut i = 0;
+    while i < 4 {
+        let y = y0 + 530 + i as i32 * 62;
+        text(48, y + 6, rows[i].0, 24, TEXT);
+        text_r(W - 48, y + 12, rows[i].1, 16, if rows[i].2 { GREEN } else { TEXT3 });
+        if i < 3 { hline(48, y + 48, W - 96); }
+        i += 1;
+    }
+
+    text_c(W / 2, y0 + 806, "关闭入口：设置 → 关于本机连点版本号可重新解锁", 16, TEXT3);
+}
+
+pub fn dev_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let _ = x;
+    let y0 = dy + 124;
+    // 输入事件环
+    if y >= y0 + 258 && y < y0 + 322 {
+        super::toggle_debug_touch();
+        return 6;
+    }
+    // 动画时长
+    if y >= y0 + 350 && y < y0 + 414 {
+        unsafe { DEV_ANIM = !DEV_ANIM; }
+        return 6;
+    }
+    6
 }

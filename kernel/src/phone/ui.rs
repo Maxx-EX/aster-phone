@@ -275,7 +275,7 @@ pub fn home_screen(hi: &HomeInfo) {
     text_r(W - 44, 256, "14° · 晴 · 南充", 16, TEXT3);
 
     let mut i: i32 = 0;
-    while i < apps::COUNT as i32 {
+    while i < apps::HOME_COUNT {
         let (name, kind) = apps::meta(i as u8);
         let (xi, yi) = grid_pos(i);
         let cx = xi + hi.page_x;

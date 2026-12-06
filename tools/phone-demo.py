@@ -45,25 +45,28 @@ def cap(seconds):
 
 
 try:
-    time.sleep(1.2)                # 等 QEMU 初始化显示器
-    cap(4.6)                       # 星芒开机动画
-    cap(2.4)                       # 锁屏
+    time.sleep(1.6)                # 等 QEMU 初始化显示器
+    cap(5.4)                       # 星芒开机动画
+    cap(2.6)                       # 锁屏
     q.swipe_up(); cap(1.0)
-    q.swipe_up(); cap(2.0)         # 上滑解锁 → 桌面（补一次，防止首次手势落在开机动画上）
-    q.tap(600, 414); cap(2.0)      # 计算器
+    q.swipe_up(); cap(1.8)         # 上滑解锁 → 桌面（补一次，防止首次手势落在开机动画上）
+    cap(1.0)
+    q.tap(600, 414); cap(1.4)      # 计算器
     for p in [(107, 945), (275, 945), (611, 617), (443, 945), (443, 1109)]:
-        q.tap(*p); cap(0.5)        # 12 * 3 = 36
-    cap(1.0)
-    q.drag(6, 780, 320, 780, steps=8, delay=0.03); cap(1.6)   # 左边缘返回
-    q.tap(360, 618); cap(1.8)      # 终端
-    for p in [(233, 1184), (355, 1184), (476, 1184), (598, 1184)]:
-        q.tap(*p); cap(0.4)        # 敲 help 四个字母
-    cap(1.0)
+        q.tap(*p); cap(0.42)       # 12 * 3 = 36
+    cap(2.0)
+    q.drag(6, 780, 320, 780, steps=8, delay=0.03); cap(1.4)   # 左边缘返回
+    q.tap(360, 618); cap(1.5)      # 终端
+    q.text("help"); cap(0.8)
+    q.key("ret"); cap(2.0)         # 回车执行
     q.drag(6, 780, 320, 780, steps=8, delay=0.03); cap(1.4)   # 返回
-    q.drag(360, 40, 360, 700, steps=14, delay=0.03); cap(2.2)  # 下拉通知中心
-    q.drag(360, 700, 360, 60, steps=12, delay=0.03); cap(1.2)  # 收回
+    q.drag(360, 40, 360, 720, steps=14, delay=0.03); cap(2.2) # 下拉通知中心
+    q.drag(360, 720, 360, 60, steps=12, delay=0.03); cap(1.6) # 收回
+    q.tap(360, 1240); cap(0.4)     # 空处轻点，确保通知中心完全收起
     q.tap(120, 1026); cap(1.6)     # 触控画板
-    q.drag(180, 380, 540, 620, steps=16, delay=0.03); cap(1.4)
+    q.drag(180, 380, 540, 620, steps=16, delay=0.03)
+    q.drag(540, 620, 240, 900, steps=16, delay=0.03)
+    cap(1.8)
 finally:
     q.close()
 

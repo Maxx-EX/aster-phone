@@ -420,6 +420,15 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
         crate::input::poll();
         handle_touch(now);
 
+        // 物理键盘（QEMU send-key / USB 键盘）直接进终端输入缓冲
+        while let Some(c) = crate::input::read_char() {
+            let in_term = unsafe { SCREEN == SCR_APP && APP == 4 };
+            if in_term {
+                let c = if c == 127 { 8 } else { c };
+                apps::term_char(c);
+            }
+        }
+
         unsafe {
             if ANIM_KIND != 0 && now.saturating_sub(ANIM_T0) >= ANIM_DUR {
                 if ANIM_KIND == 2 { SCREEN = SCR_HOME; }

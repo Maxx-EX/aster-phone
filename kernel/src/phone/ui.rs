@@ -75,10 +75,9 @@ pub fn status_bar() {
     let cb = hm_buf(h, m);
     let s = core::str::from_utf8(&cb).unwrap_or("00:00");
     text(38, 12, s, 32, TEXT);
-    icons::draw(icons::BATT, W - 78, 12, 38, TEXT);
-    if crate::net::dhcp_ok() {
-        icons::draw(icons::WIFI, W - 130, 13, 34, TEXT);
-    }
+    icons::draw(icons::BATT, W - 96, 12, 44, TEXT);
+    let wcol = if crate::net::dhcp_ok() { TEXT } else { paint::mix(0x0C1220, TEXT, 70) };
+    icons::draw(icons::WIFI, W - 148, 13, 42, wcol);
 }
 
 // ---------------- 图标格子 ----------------
@@ -279,7 +278,7 @@ pub fn shade(height: i32, wall: usize) {
     paint::panel(28, ny + 168, W - 56, 130, 30, 20);
     icons::draw(icons::TERM, 52, ny + 190, 40, ACCENT);
     text(104, ny + 184, "Aster Phone", 16, TEXT3);
-    text(104, ny + 212, "触摸已就绪", 32, TEXT);
+    text(104, ny + 212, "触控导航就绪", 32, TEXT);
     let _ = wall;
 }
 

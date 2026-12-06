@@ -138,13 +138,13 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
             paint::circle(cx, cy + px(11.0), 2, col);
         }
         BATT => {
-            let bw = s * 34 / 100;
-            let bh = s * 17 / 100;
+            let bw = s * 54 / 100;
+            let bh = s * 26 / 100;
             let bx = cx - bw / 2 - 1;
             let by = cy - bh / 2;
             paint::rrect_stroke(bx, by, bw, bh, bh / 3, 2, col);
             paint::rrect(bx + 3, by + 3, (bw - 6) * 3 / 4, bh - 6, (bh - 6) / 3, col);
-            paint::rect(bx + bw + 1, by + bh / 3, 2, bh / 3, col);
+            paint::rrect(bx + bw + 1, by + bh / 3, 3, bh / 3, 1, col);
         }
         BACK => {
             poly(&[(cx + px(8.0), cy - px(14.0)), (cx - px(8.0), cy), (cx + px(8.0), cy + px(14.0))], 2, col);

@@ -98,6 +98,13 @@ fn days_in_month(y: u32, m: u32) -> u32 {
     }
 }
 
+fn day_of_year(y: u32, mo: u32, d: u32) -> u32 {
+    let mut n = 0;
+    let mut i = 1;
+    while i < mo { n += days_in_month(y, i); i += 1; }
+    n + d
+}
+
 fn app_cal(dy: i32) {
     let (y, mo, d) = ui::ymd();
     let mut b = [0u8; 8];
@@ -139,7 +146,39 @@ fn app_cal(dy: i32) {
         }
         row += 1;
     }
-    text_c(W / 2, dy + 900, "月视图 · 周一为一周之始", 16, TEXT3);
+    // 底部信息卡
+    let py = dy + 900;
+    paint::panel(32, py, W - 64, 260, 30, 20);
+    let wds = ["日", "一", "二", "三", "四", "五", "六"];
+    let wd_today = ui::weekday(y, mo, d as u32) as usize;
+    let doy = day_of_year(y, mo, d as u32) as i32;
+    let week = (doy - 1) / 7 + 1;
+
+    text(56, py + 28, "今天", 16, TEXT3);
+    let mon = ui::MONTH[(mo as usize - 1).min(11)];
+    let mut big = [0u8; 24];
+    let mut n = 0;
+    for &c in mon.as_bytes() { big[n] = c; n += 1; }
+    let mut nb = [0u8; 8];
+    for &c in paint::num_str(&mut nb, d as u64, 1).as_bytes() { big[n] = c; n += 1; }
+    for &c in "日".as_bytes() { big[n] = c; n += 1; }
+    text(56, py + 58, core::str::from_utf8(&big[..n]).unwrap_or("-"), 32, TEXT);
+    let mut wl = [0u8; 12];
+    wl[0] = 0xE5; wl[1] = 0x91; wl[2] = 0xA8; // 周
+    let wn = 3;
+    let wch = wds[wd_today].as_bytes();
+    wl[wn] = wch[0]; wl[wn + 1] = wch[1]; wl[wn + 2] = wch[2];
+    text_r(W - 56, py + 58, core::str::from_utf8(&wl[..6]).unwrap_or("-"), 32, TEXT2);
+
+    paint::rect_a(56, py + 128, W - 112, 1, 0xFFFFFF, 18);
+    text(56, py + 150, "本年第几周", 16, TEXT3);
+    let mut wb = [0u8; 8];
+    let ws = paint::num_str(&mut wb, week as u64, 1);
+    text_r(W - 56, py + 148, ws, 16, TEXT2);
+    text(56, py + 190, "本月天数", 16, TEXT3);
+    let mut db = [0u8; 8];
+    let ds2 = paint::num_str(&mut db, total as u64, 1);
+    text_r(W - 56, py + 188, ds2, 16, TEXT2);
 }
 
 // ---------------- 2 计算器 ----------------
@@ -576,8 +615,10 @@ fn app_term(dy: i32) {
             k += 1;
         }
     }
-    // 输入行
-    let iy = bottom - 54;
+    // 输入行：紧跟在输出最后一行下面，键盘弹出时贴住键盘上沿
+    let rows = unsafe { TLN } as i32;
+    let mut iy = top + rows * 34 + 6;
+    if iy > bottom - 64 { iy = bottom - 64; }
     paint::rect(28, iy - 10, W - 56, 1, 0x1E2634);
     text(36, iy + 6, "$", 32, GREEN);
     let input = unsafe { core::str::from_utf8(&TIN[..TIN_N]).unwrap_or("") };
@@ -766,16 +807,16 @@ pub fn touch_trail(x: i32, y: i32) {
 }
 
 fn app_touch(dy: i32) {
-    paint::rrect(24, dy + 110, W - 48, 560, 32, 0x0C121B);
+    paint::rrect(24, dy + 110, W - 48, 680, 32, 0x0C121B);
     // 网格
     let mut i = 0;
     while i < 8 {
-        paint::rect(24 + i * 84, dy + 110, 1, 560, 0x131B26);
+        paint::rect(24 + i * 84, dy + 110, 1, 680, 0x131B26);
         i += 1;
     }
     i = 0;
-    while i < 6 {
-        paint::rect(24, dy + 110 + i * 93, W - 48, 1, 0x131B26);
+    while i < 8 {
+        paint::rect(24, dy + 110 + i * 85, W - 48, 1, 0x131B26);
         i += 1;
     }
     unsafe {
@@ -795,24 +836,29 @@ fn app_touch(dy: i32) {
     // 读点
     let (mx, my) = crate::input::mouse_pos();
     let (_, ev, _, _, _) = crate::input::stats();
-    text(36, dy + 706, "触点坐标", 16, TEXT3);
+    text(36, dy + 826, "触点坐标", 16, TEXT3);
     let mut b = [0u8; 20];
     let xs = paint::num_str(&mut b, mx.max(0) as u64, 1);
     let mut c = [0u8; 20];
     let ys = paint::num_str(&mut c, my.max(0) as u64, 1);
-    text_r(W - 36, dy + 700, xs, 32, ACCENT);
-    text_r(W - 36 - text_w(xs, 18) - 10, dy + 700, ",", 32, TEXT3);
-    text_r(W - 36 - text_w(xs, 18) - 10 - text_w(ys, 18), dy + 700, ys, 32, ACCENT);
-    text(36, dy + 750, "输入事件", 16, TEXT3);
+    text_r(W - 36, dy + 820, xs, 32, ACCENT);
+    text_r(W - 36 - text_w(xs, 18) - 10, dy + 820, ",", 32, TEXT3);
+    text_r(W - 36 - text_w(xs, 18) - 10 - text_w(ys, 18), dy + 820, ys, 32, ACCENT);
+    text(36, dy + 870, "输入事件", 16, TEXT3);
     let mut d = [0u8; 12];
     let es = paint::num_str(&mut d, ev as u64, 1);
-    text_r(W - 36, dy + 748, es, 16, TEXT2);
-    text(36, dy + 792, "设备", 16, TEXT3);
-    text_r(W - 36, dy + 790, "virtio-tablet", 16, TEXT2);
-    text(36, dy + 834, "采样", 16, TEXT3);
-    text_r(W - 36, dy + 832, "30-40 Hz", 16, TEXT2);
-    text_c(W / 2, dy + 960, "在棋盘区域拖动，轨迹会实时留下", 16, TEXT3);
-    text_c(W / 2, dy + 1000, "绝对坐标由 virtio-tablet 直接送入内核", 16, TEXT3);
+    text_r(W - 36, dy + 868, es, 16, TEXT2);
+    text(36, dy + 912, "设备", 16, TEXT3);
+    text_r(W - 36, dy + 910, "virtio-tablet", 16, TEXT2);
+    text(36, dy + 954, "采样", 16, TEXT3);
+    text_r(W - 36, dy + 952, "30-40 Hz", 16, TEXT2);
+    // 清除按钮
+    let (bx, by, bw2, bh2) = ((W - 240) / 2, dy + 1150, 240, 84);
+    paint::rrect(bx, by, bw2, bh2, 42, 0x1A2331);
+    paint::rrect_stroke(bx, by, bw2, bh2, 42, 1, 0x27354A);
+    text_c(W / 2, by + 26, "清除轨迹", 32, TEXT2);
+    text_c(W / 2, dy + 1290, "在画板区域拖动，轨迹会实时留下", 16, TEXT3);
+    text_c(W / 2, dy + 1092, "绝对坐标由 virtio-tablet 直接送入内核", 16, TEXT3);
 }
 
 // ---------------- 10 开机动画 ----------------
@@ -873,7 +919,12 @@ pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
         2 => { calc_hit(x, y, dy); 6 }
         3 => settings_hit(x, y, dy),
         4 => { term_hit(x, y, dy); 6 }
-        9 => { touch_trail(x, y); 6 }
+        9 => {
+            if y > dy + 1150 && y < dy + 1234 && x > (W - 240) / 2 && x < (W + 240) / 2 {
+                unsafe { TRAIL_N = 0; }
+            } else if y < dy + 790 { touch_trail(x, y); }
+            6
+        }
         10 => { anim_restart(); 6 }
         _ => 0,
     }

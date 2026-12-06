@@ -18,8 +18,8 @@ const FW_CFG_BASE: u64 = 0x0902_0000;
 // 0x0022 是目录中某个文件项的 selector，选它会读到别的东西 —— 踩过一次。
 const FW_CFG_FILE_DIR: u16 = 0x0019;
 const FB_PHYS: u64 = 0x5000_0000;
-const FB_W: u32 = 1024;
-const FB_H: u32 = 768;
+const FB_W: u32 = 720;
+const FB_H: u32 = 1560;
 const FOURCC_XRGB8888: u32 = 0x3432_5258; // 'XR24'
 
 #[derive(Clone, Copy)]

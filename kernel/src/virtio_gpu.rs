@@ -35,7 +35,7 @@ static mut W: u32 = 0;
 static mut H: u32 = 0;
 static mut PRESENTS: u32 = 0;
 
-static mut CMD: [u8; 16384] = [0; 16384];
+static mut CMD: [u8; 65536] = [0; 65536];
 static mut RESP: [u8; 256] = [0; 256];
 
 #[repr(C)]
@@ -119,7 +119,7 @@ fn create_2d(id: u32, w: u32, h: u32) -> bool {
 
 fn attach(id: u32, phys: u64, w: u32, h: u32) -> bool {
     let n = ((w as u64 * h as u64 * 4 + 4095) / 4096) as u32;
-    if 24usize + 8 + n as usize * 16 > 16384 {
+    if 24usize + 8 + n as usize * 16 > 65536 {
         return false;
     }
     hdr(CMD_ATTACH);
@@ -265,10 +265,16 @@ pub fn init(fb_phys: u64, w: u32, h: u32) -> bool {
 
 /// 传输层已经挂好，接下来是通用的 2D 资源建立 + scanout
 fn bringup(w: u32, h: u32, fb_phys: u64) -> bool {
-    if !create_2d(RES_ID, w, h) || !attach(RES_ID, fb_phys, w, h) {
+    if !create_2d(RES_ID, w, h) {
+        crate::println!("[GPU] create_2d {}x{} 失败", w, h);
+        return false;
+    }
+    if !attach(RES_ID, fb_phys, w, h) {
+        crate::println!("[GPU] attach {:#x} {}x{} 失败", fb_phys, w, h);
         return false;
     }
     if !set_scanout(0, RES_ID, w, h) {
+        crate::println!("[GPU] set_scanout 失败");
         return false;
     }
     unsafe {

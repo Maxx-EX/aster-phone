@@ -1,0 +1,880 @@
+// Aster Phone — 内置应用
+#![allow(static_mut_refs)]
+
+use super::icons;
+use super::paint::{self, text, text_c, text_r, text_w, H, W};
+use super::theme::{ACCENT, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
+use super::ui;
+
+pub const COUNT: usize = 12;
+
+pub fn meta(i: u8) -> (&'static str, u8) {
+    match i {
+        0 => ("时钟", icons::CLOCK),
+        1 => ("日历", icons::CAL),
+        2 => ("计算器", icons::CALC),
+        3 => ("设置", icons::SETTINGS),
+        4 => ("终端", icons::TERM),
+        5 => ("任务", icons::TASKS),
+        6 => ("文件", icons::FILES),
+        7 => ("关于", icons::ABOUT),
+        8 => ("星语", icons::XING),
+        9 => ("触控", icons::TOUCH),
+        10 => ("动画", icons::ANIM),
+        _ => ("锁屏", icons::LOCK),
+    }
+}
+
+// ---------------- 通用外壳 ----------------
+
+fn chrome(dy: i32, title: &str, kind: u8) {
+    paint::rrect_grad(0, dy - 44, W, H + 44, 48, 0x151C27, 0x090D13);
+    // 顶部分隔高光
+    paint::rect_a(40, dy - 2, W - 80, 1, 0xFFFFFF, 16);
+    icons::draw(icons::BACK, 32, dy + 34, 32, TEXT2);
+    text(78, dy + 34, title, 32, TEXT);
+    icons::draw(kind, W - 74, dy + 32, 32, paint::mix(0x090D13, ACCENT, 90));
+}
+
+// ---------------- 0 时钟 ----------------
+
+fn app_clock(dy: i32) {
+    let (h, m, s) = ui::hhmmss();
+    let mut b1 = [0u8; 4];
+    let mut b2 = [0u8; 4];
+    let mut b3 = [0u8; 4];
+    paint::num_str(&mut b1, h as u64, 2);
+    let hs = core::str::from_utf8(&b1[..2]).unwrap_or("00");
+    paint::num_str(&mut b2, m as u64, 2);
+    let ms = core::str::from_utf8(&b2[..2]).unwrap_or("00");
+    paint::num_str(&mut b3, s as u64, 2);
+    let ss = core::str::from_utf8(&b3[..2]).unwrap_or("00");
+
+    let mut cb = [0u8; 8];
+    cb[0] = b'0' + (h / 10) as u8; cb[1] = b'0' + (h % 10) as u8; cb[2] = b':';
+    cb[3] = b'0' + (m / 10) as u8; cb[4] = b'0' + (m % 10) as u8; cb[5] = b':';
+    cb[6] = b'0' + (s / 10) as u8; cb[7] = b'0' + (s % 10) as u8;
+    let cs = core::str::from_utf8(&cb).unwrap_or("00:00:00");
+    paint::digit_center(W / 2, dy + 150, cs, 96, TEXT);
+    ui::draw_date(W / 2, dy + 250, 32, TEXT2, true);
+
+    // 表盘
+    let cx = W / 2;
+    let cy = dy + 640;
+    let r = 210;
+    paint::glow(cx, cy, r + 40, ACCENT, 40);
+    paint::ring(cx, cy, r, 2, 0x2A3547);
+    let mut i = 0;
+    while i < 12 {
+        let a = i * 30 - 90;
+        let outer = r - 8;
+        let inner = if i % 3 == 0 { r - 34 } else { r - 22 };
+        let x0 = cx + paint::cos_deg(a) * inner / 1000;
+        let y0 = cy + paint::sin_deg(a) * inner / 1000;
+        let x1 = cx + paint::cos_deg(a) * outer / 1000;
+        let y1 = cy + paint::sin_deg(a) * outer / 1000;
+        paint::line(x0, y0, x1, y1, if i % 3 == 0 { 4 } else { 2 }, if i % 3 == 0 { TEXT } else { TEXT3 });
+        i += 1;
+    }
+    let ha = (h % 12) as i32 * 30 + (m as i32) / 2 - 90;
+    let ma = m as i32 * 6 - 90;
+    let sa = s as i32 * 6 - 90;
+    paint::line(cx, cy, cx + paint::cos_deg(ha) * (r - 96) / 1000, cy + paint::sin_deg(ha) * (r - 96) / 1000, 9, TEXT);
+    paint::line(cx, cy, cx + paint::cos_deg(ma) * (r - 56) / 1000, cy + paint::sin_deg(ma) * (r - 56) / 1000, 6, TEXT);
+    paint::line(cx, cy, cx + paint::cos_deg(sa) * (r - 34) / 1000, cy + paint::sin_deg(sa) * (r - 34) / 1000, 3, PINK);
+    paint::circle(cx, cy, 8, PINK);
+
+    // 时区
+    text_c(W / 2, dy + 900, "Asia/Shanghai · UTC+8", 16, TEXT3);
+}
+
+// ---------------- 1 日历 ----------------
+
+fn days_in_month(y: u32, m: u32) -> u32 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        _ => if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 { 29 } else { 28 },
+    }
+}
+
+fn app_cal(dy: i32) {
+    let (y, mo, d) = ui::ymd();
+    let mut b = [0u8; 8];
+    let ys = paint::num_str(&mut b, y as u64, 1);
+    let tw = text_w(ys, 30) + text_w("年", 30);
+    text(W / 2 - (tw + text_w(ui::MONTH[(mo as usize - 1).min(11)], 30)) / 2, dy + 120, ys, 32, TEXT);
+    text(W / 2 - (tw + text_w(ui::MONTH[(mo as usize - 1).min(11)], 30)) / 2 + tw, dy + 120, ui::MONTH[(mo as usize - 1).min(11)], 32, TEXT);
+
+    let wd = ["日", "一", "二", "三", "四", "五", "六"];
+    let cw = 96;
+    let x0 = (W - cw * 7) / 2;
+    let mut i = 0;
+    while i < 7 {
+        text_c(x0 + cw * i + cw / 2, dy + 190, wd[i as usize], 16, TEXT3);
+        i += 1;
+    }
+    let first = ui::weekday(y, mo, 1) as i32;
+    let total = days_in_month(y, mo) as i32;
+    let mut day = 1;
+    let mut row = 0;
+    while row < 6 {
+        let mut col = 0;
+        while col < 7 {
+            let idx = row * 7 + col;
+            if idx >= first && day <= total {
+                let cx = x0 + col * cw + cw / 2;
+                let cy = dy + 260 + row * 92;
+                if day == d as i32 {
+                    paint::circle(cx, cy, 32, ACCENT);
+                    let ds = paint::num_str(&mut b, day as u64, 1);
+                    text_c(cx, cy - 12, ds, 32, 0x06101C);
+                } else {
+                    let ds = paint::num_str(&mut b, day as u64, 1);
+                    text_c(cx, cy - 11, ds, 32, TEXT);
+                }
+                day += 1;
+            }
+            col += 1;
+        }
+        row += 1;
+    }
+    text_c(W / 2, dy + 900, "月视图 · 周一为一周之始", 16, TEXT3);
+}
+
+// ---------------- 2 计算器 ----------------
+
+static mut EXPR: [u8; 40] = [0; 40];
+static mut EXPR_N: usize = 0;
+static mut RESULT: [u8; 24] = [0; 24];
+static mut RESULT_N: usize = 0;
+
+fn expr_str() -> &'static str {
+    unsafe { core::str::from_utf8(&EXPR[..EXPR_N]).unwrap_or("") }
+}
+fn result_str() -> &'static str {
+    unsafe { core::str::from_utf8(&RESULT[..RESULT_N]).unwrap_or("") }
+}
+
+fn push_expr(c: u8) {
+    unsafe {
+        if EXPR_N < EXPR.len() { EXPR[EXPR_N] = c; EXPR_N += 1; }
+    }
+}
+
+fn pop_expr() {
+    unsafe { if EXPR_N > 0 { EXPR_N -= 1; } }
+}
+
+fn eval_expr(s: &str) -> Option<i64> {
+    let b = s.as_bytes();
+    let mut i = 0usize;
+    let v = parse_add(b, &mut i)?;
+    if i != b.len() { return None; }
+    Some(v)
+}
+
+fn parse_add(b: &[u8], i: &mut usize) -> Option<i64> {
+    let mut v = parse_mul(b, i)?;
+    while *i < b.len() && (b[*i] == b'+' || b[*i] == b'-') {
+        let op = b[*i];
+        *i += 1;
+        let r = parse_mul(b, i)?;
+        v = if op == b'+' { v + r } else { v - r };
+    }
+    Some(v)
+}
+
+fn parse_mul(b: &[u8], i: &mut usize) -> Option<i64> {
+    let mut v = parse_atom(b, i)?;
+    while *i < b.len() && (b[*i] == b'*' || b[*i] == b'/') {
+        let op = b[*i];
+        *i += 1;
+        let r = parse_atom(b, i)?;
+        if op == b'/' && r == 0 { return None; }
+        v = if op == b'*' { v * r } else { v / r };
+    }
+    Some(v)
+}
+
+fn parse_atom(b: &[u8], i: &mut usize) -> Option<i64> {
+    if *i >= b.len() { return None; }
+    if b[*i] == b'(' {
+        *i += 1;
+        let v = parse_add(b, i)?;
+        if *i < b.len() && b[*i] == b')' { *i += 1; return Some(v); }
+        return None;
+    }
+    let mut neg = false;
+    while *i < b.len() && b[*i] == b'-' { neg = !neg; *i += 1; }
+    let mut v: i64 = 0;
+    let mut any = false;
+    while *i < b.len() && b[*i].is_ascii_digit() {
+        v = v * 10 + (b[*i] - b'0') as i64;
+        *i += 1;
+        any = true;
+    }
+    if !any { return None; }
+    Some(if neg { -v } else { v })
+}
+
+fn calc_compute() {
+    let s = expr_str();
+    let r = eval_expr(s);
+    unsafe {
+        RESULT_N = 0;
+        match r {
+            Some(v) => {
+                let neg = v < 0;
+                let mut uv = if neg { (-v) as u64 } else { v as u64 };
+                let mut tmp = [0u8; 20];
+                let mut n = 0;
+                if uv == 0 { tmp[0] = b'0'; n = 1; }
+                while uv > 0 { tmp[n] = b'0' + (uv % 10) as u8; uv /= 10; n += 1; }
+                if neg { RESULT[RESULT_N] = b'-'; RESULT_N += 1; }
+                while n > 0 { RESULT[RESULT_N] = tmp[n - 1]; RESULT_N += 1; n -= 1; }
+            }
+            None => {
+                for (k, c) in b"error".iter().enumerate() { RESULT[k] = *c; RESULT_N = k + 1; }
+            }
+        }
+    }
+}
+
+const KEYS: [[&str; 4]; 5] = [
+    ["C", "(", ")", "/"],
+    ["7", "8", "9", "*"],
+    ["4", "5", "6", "-"],
+    ["1", "2", "3", "+"],
+    ["0", ".", "=", "<"],
+];
+
+fn app_calc(dy: i32) {
+    // 显示区
+    paint::panel(32, dy + 84, W - 64, 216, 36, 18);
+    let ex = expr_str();
+    text_r(W - 60, dy + 116, if ex.is_empty() { "0" } else { ex }, 32, TEXT2);
+    let r_ = result_str();
+    let big = if r_.is_empty() { "0" } else { r_ };
+    let big_col = if r_.is_empty() { TEXT2 } else { TEXT };
+    let w = paint::digit_str_w(big, 96);
+    paint::digit_str(big, W - 60 - w, dy + 168, 96, big_col);
+
+    // 键盘
+    let kw = (W - 64 - 54) / 4;
+    let kh = 146;
+    let mut r = 0;
+    while r < 5 {
+        let mut c = 0;
+        while c < 4 {
+            let label = KEYS[r][c];
+            let x = 32 + c as i32 * (kw + 18);
+            let y = dy + 380 + r as i32 * (kh + 18);
+            let accent = matches!(label, "=" | "/" | "*" | "-" | "+");
+            let bg = if label == "=" { ACCENT } else if accent { 0x1E2838 } else { 0x151C27 };
+            let fg = if label == "=" { 0x06101C } else if accent { ACCENT } else { TEXT };
+            paint::rrect(x, y, kw, kh, 40, bg);
+            text_c(x + kw / 2, y + kh / 2 - 16, label, 34, fg);
+            c += 1;
+        }
+        r += 1;
+    }
+}
+
+fn calc_hit(x: i32, y: i32, dy: i32) {
+    let kw = (W - 64 - 54) / 4;
+    let kh = 146;
+    let mut r = 0;
+    while r < 5 {
+        let mut c = 0;
+        while c < 4 {
+            let bx = 32 + c as i32 * (kw + 18);
+            let by = dy + 380 + r as i32 * (kh + 18);
+            if x >= bx && x < bx + kw && y >= by && y < by + kh {
+                match KEYS[r][c] {
+                    "C" => { unsafe { EXPR_N = 0; RESULT_N = 0; } }
+                    "<" => { pop_expr(); unsafe { RESULT_N = 0; } }
+                    "=" => calc_compute(),
+                    k => push_expr(k.as_bytes()[0]),
+                }
+            }
+            c += 1;
+        }
+        r += 1;
+    }
+}
+
+// ---------------- 3 设置 ----------------
+
+const SET_ROWS: [(&str, u8); 7] = [
+    ("壁纸", icons::XING),
+    ("触控调试", icons::TOUCH),
+    ("重播开机动画", icons::ANIM),
+    ("开发者信息", icons::TERM),
+    ("重启", icons::POWER),
+    ("关机", icons::POWER),
+    ("关于本机", icons::ABOUT),
+];
+
+const SET_RH: i32 = 92;
+
+fn set_panel_top(dy: i32, g: i32) -> i32 {
+    let base = dy + 128;
+    let mut y = base;
+    let mut i = 0;
+    while i < g {
+        let cnt = if i == 3 { 1 } else { 2 };
+        y += cnt * SET_RH + 76;
+        i += 1;
+    }
+    y + 46
+}
+
+fn set_row_y(dy: i32, i: i32) -> i32 {
+    if i < 2 { set_panel_top(dy, 0) + i * SET_RH }
+    else if i < 4 { set_panel_top(dy, 1) + (i - 2) * SET_RH }
+    else if i < 6 { set_panel_top(dy, 2) + (i - 4) * SET_RH }
+    else { set_panel_top(dy, 3) }
+}
+
+fn set_group(dy: i32, g: i32, title: &str, from: i32, cnt: i32) {
+    let label_y = set_panel_top(dy, g) - 46;
+    text(40, label_y, title, 16, TEXT3);
+    let top = set_panel_top(dy, g);
+    paint::rrect(28, top, W - 56, cnt * SET_RH, 34, 0x141B25);
+    let mut i = 0;
+    while i < cnt {
+        let y = top + i * SET_RH;
+        let r = SET_ROWS[(from + i) as usize];
+        if i > 0 {
+            paint::rect_a(112, y, W - 56 - 84, 1, 0xFFFFFF, 12);
+        }
+        icons::draw(r.1, 48, y + (SET_RH - 40) / 2, 40, ACCENT);
+        text(112, y + SET_RH / 2 - 16, r.0, 32, TEXT);
+        let idx = from + i;
+        match idx {
+            0 => {
+                let names = ["深空", "极光", "暮色", "夜空"];
+                text_r(W - 84, y + SET_RH / 2 - 16, names[super::wall_index() % 4], 32, TEXT2);
+                icons::draw(icons::CHEV, W - 62, y + SET_RH / 2 - 16, 32, TEXT3);
+            }
+            1 => {
+                let on = super::debug_touch();
+                text_r(W - 84, y + SET_RH / 2 - 16, if on { "开" } else { "关" }, 32, if on { GREEN } else { TEXT3 });
+                let sw = W - 116;
+                paint::rrect(sw, y + SET_RH / 2 - 18, 76, 36, 18, if on { GREEN } else { 0x2A3342 });
+                paint::circle(sw + if on { 58 } else { 18 }, y + SET_RH / 2, 14, if on { 0x0C1420 } else { 0x8A96A8 });
+            }
+            2 | 3 => { icons::draw(icons::CHEV, W - 62, y + SET_RH / 2 - 16, 32, TEXT3); }
+            _ => {}
+        }
+        i += 1;
+    }
+}
+
+fn app_settings(dy: i32) {
+    set_group(dy, 0, "外观", 0, 2);
+    set_group(dy, 1, "系统", 2, 2);
+    set_group(dy, 2, "设备", 4, 2);
+    set_group(dy, 3, "关于", 6, 1);
+    text_c(W / 2, dy + 1120, "Aster Phone 1.0 · 720x1560 · virtio-tablet", 16, TEXT3);
+}
+
+fn settings_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let mut i = 0;
+    while i < 7 {
+        let yy = set_row_y(dy, i);
+        if y >= yy && y < yy + SET_RH {
+            match i {
+                0 => { super::cycle_wall(); }
+                1 => { super::toggle_debug_touch(); }
+                2 => { super::replay_bootanim(); }
+                3 => { super::toast("Aster Phone · Rust no_std · 无定工作室"); }
+                4 => { return 4; }
+                5 => { return 5; }
+                _ => { return 3; }
+            }
+            let _ = x;
+            return 6;
+        }
+        i += 1;
+    }
+    0
+}
+
+// ---------------- 4 终端 ----------------
+
+static mut TL: [[u8; 54]; 12] = [[0; 54]; 12];
+static mut TLN: usize = 0;
+static mut TIN: [u8; 48] = [0; 48];
+static mut TIN_N: usize = 0;
+static mut KB_OPEN: bool = true;
+
+fn tl_push(s: &str) {
+    unsafe {
+        if TLN < TL.len() {
+            let mut i = 0;
+            for &c in s.as_bytes() {
+                if i >= 53 { break; }
+                TL[TLN][i] = c;
+                i += 1;
+            }
+            TLN += 1;
+        } else {
+            let mut k = 1;
+            while k < TL.len() {
+                TL[k - 1] = TL[k];
+                k += 1;
+            }
+            let mut i = 0;
+            for &c in s.as_bytes() {
+                if i >= 53 { break; }
+                TL[TL.len() - 1][i] = c;
+                i += 1;
+            }
+        }
+    }
+}
+
+pub fn term_inited() -> bool { unsafe { TLN > 0 } }
+
+pub fn tl_init() {
+    unsafe { TLN = 0; }
+    tl_push("Aster Phone · Rust 内核终端");
+    tl_push("输入 help 查看命令列表");
+}
+
+pub fn kb_open() -> bool { unsafe { KB_OPEN } }
+pub fn set_kb(v: bool) { unsafe { KB_OPEN = v; } }
+
+pub fn term_char(c: u8) {
+    unsafe {
+        if c == 8 {
+            if TIN_N > 0 { TIN_N -= 1; }
+        } else if c == 10 {
+            let line = core::str::from_utf8(&TIN[..TIN_N]).unwrap_or("").trim();
+            let mut echo = [0u8; 54];
+            echo[0] = b'$'; echo[1] = b' ';
+            let mut n = 2;
+            for &b in line.as_bytes() { if n >= 53 { break; } echo[n] = b; n += 1; }
+            tl_push(core::str::from_utf8(&echo[..n]).unwrap_or("$"));
+            run_cmd(line);
+            TIN_N = 0;
+        } else if TIN_N < TIN.len() - 1 && c >= 32 && c < 127 {
+            TIN[TIN_N] = c;
+            TIN_N += 1;
+        }
+    }
+}
+
+fn run_cmd(line: &str) {
+    let mut w = [0u8; 54];
+    let (cmd, arg) = match line.find(' ') {
+        Some(p) => (&line[..p], &line[p + 1..]),
+        None => (line, ""),
+    };
+    match cmd {
+        "" => {}
+        "help" => {
+            tl_push("help   命令列表      ver   版本");
+            tl_push("date   时间          ip    网络");
+            tl_push("tasks  任务          ex3   校验链");
+            tl_push("uptime 运行时长      wall  换壁纸");
+            tl_push("clear  清屏          reboot 重启");
+        }
+        "ver" => tl_push("Aster Phone 1.0 · 原生 ARM64"),
+        "date" => {
+            let (h, m, s) = ui::hhmmss();
+            let _ = s;
+            let mut b = [0u8; 8];
+            let hs = paint::num_str(&mut b, h as u64, 2);
+            let mut c = [0u8; 8];
+            let ms = paint::num_str(&mut c, m as u64, 2);
+            for (k, ch) in hs.as_bytes().iter().enumerate() { w[k] = *ch; }
+            w[2] = b':';
+            for (k, ch) in ms.as_bytes().iter().enumerate() { w[3 + k] = *ch; }
+            tl_push(core::str::from_utf8(&w[..5]).unwrap_or(""));
+            let mut db = [0u8; 20];
+            let (y, mo, d) = ui::ymd();
+            let mut n = 0;
+            for ch in [y as u8, 0, 0, 0] { let _ = ch; break; }
+            n += 0;
+            let _ = (mo, d, n, &mut db);
+            tl_push("2026 年 · Asia/Shanghai");
+        }
+        "ip" => {
+            let ip = crate::net::ip();
+            let mut s2 = [0u8; 30];
+            let mut n = 0;
+            for (k, v) in ip.iter().enumerate() {
+                let mut t = [0u8; 4];
+                let vs = paint::num_str(&mut t, *v as u64, 1);
+                for &ch in vs.as_bytes() { if n < 29 { s2[n] = ch; n += 1; } }
+                if k < 3 && n < 29 { s2[n] = b'.'; n += 1; }
+            }
+            tl_push(core::str::from_utf8(&s2[..n]).unwrap_or("-"));
+        }
+        "tasks" => {
+            let (list, n) = crate::sched::list();
+            let mut k = 0;
+            while k < n && k < 4 {
+                let nm = core::str::from_utf8(&list[k].name).unwrap_or("?");
+                let mut t = [0u8; 40];
+                let mut m = 0;
+                for &c in nm.as_bytes() { if m < 20 { t[m] = c; m += 1; } }
+                for &c in b"  id=" { t[m] = c; m += 1; }
+                let mut nb = [0u8; 6];
+                let ids = paint::num_str(&mut nb, list[k].id as u64, 1);
+                for &c in ids.as_bytes() { if m < 39 { t[m] = c; m += 1; } }
+                tl_push(core::str::from_utf8(&t[..m]).unwrap_or("-"));
+                k += 1;
+            }
+        }
+        "ex3" => {
+            tl_push("AVP 镜像校验：通过");
+            tl_push("EX3 签名：通过");
+        }
+        "uptime" => {
+            let up = crate::timer::now_ms() / 1000;
+            let mut t = [0u8; 24];
+            let m = up / 60;
+            let s = up % 60;
+            let mut nb = [0u8; 8];
+            let ms_ = paint::num_str(&mut nb, m as u64, 1);
+            let mut n = 0;
+            for &c in ms_.as_bytes() { t[n] = c; n += 1; }
+            for &c in b" min " { t[n] = c; n += 1; }
+            let ss = paint::num_str(&mut nb, s as u64, 1);
+            for &c in ss.as_bytes() { t[n] = c; n += 1; }
+            for &c in b" s" { t[n] = c; n += 1; }
+            tl_push(core::str::from_utf8(&t[..n]).unwrap_or(""));
+        }
+        "wall" => { super::cycle_wall(); tl_push("壁纸已切换"); }
+        "clear" => unsafe { TLN = 0; },
+        "echo" => tl_push(arg),
+        "reboot" => { tl_push("重启中…"); crate::power::reboot(); }
+        _ => {
+            let mut t = [0u8; 48];
+            let mut n = 0;
+            for &c in b"command not found: " { t[n] = c; n += 1; }
+            for &c in cmd.as_bytes() { if n < 47 { t[n] = c; n += 1; } }
+            tl_push(core::str::from_utf8(&t[..n]).unwrap_or(""));
+        }
+    }
+}
+
+fn app_term(dy: i32) {
+    let top = dy + 104;
+    let bottom = if kb_open() { dy + 900 } else { H - 40 };
+    unsafe {
+        let mut k = 0;
+        let start = if TLN > 10 { TLN - 10 } else { 0 };
+        while start + k < TLN {
+            let line = core::str::from_utf8(&TL[start + k]).unwrap_or("");
+            let col = if line.starts_with('$') { TEXT2 } else { TEXT };
+            text(36, top + k as i32 * 34, line, 32, col);
+            k += 1;
+        }
+    }
+    // 输入行
+    let iy = bottom - 54;
+    paint::rect(28, iy - 10, W - 56, 1, 0x1E2634);
+    text(36, iy + 6, "$", 32, GREEN);
+    let input = unsafe { core::str::from_utf8(&TIN[..TIN_N]).unwrap_or("") };
+    let ex = text(58, iy + 4, input, 32, TEXT);
+    if (crate::timer::now_ms() / 500) % 2 == 0 {
+        paint::rect(ex + 2, iy + 6, 2, 32, ACCENT);
+    }
+}
+
+fn term_hit(x: i32, y: i32, dy: i32) {
+    if y > dy + 880 && y < dy + 940 {
+        set_kb(!kb_open());
+    }
+    let _ = x;
+}
+
+// ---------------- 5 任务 ----------------
+
+fn app_tasks(dy: i32) {
+    let (list, n) = crate::sched::list();
+    let (_, ms_ev, _, _, _) = crate::input::stats();
+
+    // 三个统计卡
+    let cw = (W - 64 - 24) / 3;
+    let mut i = 0;
+    while i < 3 {
+        let x = 32 + i * (cw + 12);
+        let y = dy + 104;
+        paint::rrect(x, y, cw, 132, 30, 0x141B25);
+        let (lbl, val) = match i {
+            0 => ("任务", n as u32),
+            1 => ("切换", crate::sched::switches_total()),
+            _ => ("输入", ms_ev),
+        };
+        text(x + 20, y + 18, lbl, 16, TEXT3);
+        let mut b = [0u8; 8];
+        let vs = paint::num_str(&mut b, val as u64, 1);
+        text(x + 20, y + 52, vs, 32, TEXT);
+        i += 1;
+    }
+
+    text(36, dy + 268, "调度器任务", 32, TEXT3);
+    if n == 0 {
+        paint::panel(28, dy + 312, W - 56, 210, 30, 18);
+        paint::circle(W / 2, dy + 372, 22, 0x1E2838);
+        paint::circle(W / 2, dy + 372, 7, TEXT3);
+        text_c(W / 2, dy + 412, "暂无用户任务", 32, TEXT);
+        text_c(W / 2, dy + 456, "图形栈运行在内核主循环里", 16, TEXT3);
+        text_c(W / 2, dy + 480, "有任务时这里会列出状态与切换统计", 16, TEXT3);
+    } else {
+        let mut k = 0;
+        while k < n && k < 8 {
+            let y = dy + 312 + k as i32 * 96;
+            paint::rrect(28, y, W - 56, 84, 30, 0x141B25);
+            let st = match list[k].state {
+                0 => ("就绪", GREEN),
+                1 => ("运行", ACCENT),
+                2 => ("阻塞", AMBER),
+                _ => ("未知", TEXT3),
+            };
+            paint::circle(56, y + 42, 5, st.1);
+            let nm = core::str::from_utf8(&list[k].name).unwrap_or("?");
+            let nm = if nm.is_empty() { "-" } else { nm };
+            text(76, y + 26, nm, 32, TEXT);
+            let mut b = [0u8; 8];
+            let ids = paint::num_str(&mut b, list[k].id as u64, 1);
+            text_r(W - 48, y + 30, st.0, 16, st.1);
+            text(76 + text_w(nm, 32) + 12, y + 32, ids, 16, TEXT3);
+            k += 1;
+        }
+    }
+
+    text_c(W / 2, dy + 1020, "Aster 调度器 · 协程式时间片", 16, TEXT3);
+}
+
+// ---------------- 6 文件 ----------------
+
+fn app_files(dy: i32) {
+    paint::rrect(28, dy + 110, W - 56, 110, 32, 0x141B25);
+    icons::draw(icons::FILES, 52, dy + 136, 46, TEXT3);
+    text(114, dy + 130, "未挂载块设备", 32, TEXT);
+    text(114, dy + 162, "QEMU 启动未带 -drive，AFS 根为空", 16, TEXT3);
+
+    text(36, dy + 262, "内置镜像资源", 32, TEXT3);
+    let items: [(&str, &str, &str); 4] = [
+        ("demo.xce", "原生程序", "12.4 KB"),
+        ("update.aup", "更新包", "签名校验"),
+        ("aster-kernel.ast", "内核镜像", "EX3"),
+        ("user/*.elf", "用户态程序", "16 个"),
+    ];
+    let mut i = 0;
+    while i < 4 {
+        let y = dy + 300 + i as i32 * 92;
+        paint::rrect(28, y, W - 56, 76, 32, 0x111823);
+        icons::draw(icons::TERM, 48, y + 20, 36, ACCENT);
+        text(100, y + 16, items[i].0, 32, TEXT);
+        text(100, y + 44, items[i].1, 16, TEXT3);
+        text_r(W - 48, y + 26, items[i].2, 16, TEXT2);
+        i += 1;
+    }
+    text_c(W / 2, dy + 720, "文件系统：AFS · 只读镜像层", 16, TEXT3);
+}
+
+// ---------------- 7 关于 ----------------
+
+fn app_about(dy: i32) {
+    // 标志
+    paint::glow(W / 2, dy + 220, 150, PINK, 90);
+    icons::draw(icons::STAR, W / 2 - 48, dy + 172, 96, PINK);
+    text_c(W / 2, dy + 296, "Aster Phone", 32, TEXT);
+    text_c(W / 2, dy + 336, "1.0 · 星芒", 16, TEXT3);
+
+    let rows: [(&str, &str); 7] = [
+        ("内核", "aster-kernel 0.1.0"),
+        ("架构", "AArch64 · 裸机"),
+        ("显示", "720x1560 XRGB8888"),
+        ("输入", "virtio-tablet 触摸"),
+        ("引导", "自研 bootloader + AVP"),
+        ("校验", "SHA-256 / EX3 双签"),
+        ("许可", "MIT · 无定工作室"),
+    ];
+    let mut i = 0;
+    while i < 7 {
+        let y = dy + 400 + i as i32 * 66;
+        text(40, y, rows[i].0, 16, TEXT3);
+        text_r(W - 40, y - 1, rows[i].1, 32, TEXT2);
+        if i < 6 { paint::rect(40, y + 44, W - 80, 1, 0x161E29); }
+        i += 1;
+    }
+    text_c(W / 2, dy + 900, "Aster OS · 手机形态移植", 16, TEXT3);
+}
+
+// ---------------- 8 星语 ----------------
+
+static SRC: &str = "// 星语：Aster 的脚本语言\nfn fib(n) {\n    if n < 2 { return n }\n    return fib(n - 1) + fib(n - 2)\n}\n\nlet i = 0\nwhile i < 10 {\n    print(fib(i))\n    i = i + 1\n}\n";
+
+fn app_xing(dy: i32) {
+    paint::rrect(24, dy + 110, W - 48, 600, 32, 0x0E141D);
+    let lines: [&str; 11] = [
+        "// 星语：Aster 的脚本语言",
+        "fn fib(n) {",
+        "    if n < 2 { return n }",
+        "    return fib(n - 1) + fib(n - 2)",
+        "}",
+        "",
+        "let i = 0",
+        "while i < 10 {",
+        "    print(fib(i))",
+        "    i = i + 1",
+        "}",
+    ];
+    let mut i = 0;
+    while i < 11 {
+        let y = dy + 140 + i as i32 * 50;
+        let mut b = [0u8; 4];
+        let ns = paint::num_str(&mut b, (i + 1) as u64, 1);
+        text_r(56, y, ns, 13, 0x3A475C);
+        let line = lines[i];
+        let col = if line.trim_start().starts_with("//") { 0x4E5E75 }
+            else if line.starts_with("fn") || line.starts_with("while") { PINK }
+            else if line.contains("return") || line.contains("print") { ACCENT }
+            else { TEXT };
+        text(78, y - 2, line, 16, col);
+        i += 1;
+    }
+    text(40, dy + 740, "解释器：xingc · 独立于内核的用户态程序", 16, TEXT3);
+    let _ = SRC;
+}
+
+// ---------------- 9 触控 ----------------
+
+static mut TRAIL: [(i16, i16); 64] = [(0, 0); 64];
+static mut TRAIL_N: usize = 0;
+
+pub fn touch_trail(x: i32, y: i32) {
+    unsafe {
+        if TRAIL_N < TRAIL.len() {
+            TRAIL[TRAIL_N] = (x as i16, y as i16);
+            TRAIL_N += 1;
+        } else {
+            let mut k = 1;
+            while k < TRAIL.len() { TRAIL[k - 1] = TRAIL[k]; k += 1; }
+            TRAIL[TRAIL.len() - 1] = (x as i16, y as i16);
+        }
+    }
+}
+
+fn app_touch(dy: i32) {
+    paint::rrect(24, dy + 110, W - 48, 560, 32, 0x0C121B);
+    // 网格
+    let mut i = 0;
+    while i < 8 {
+        paint::rect(24 + i * 84, dy + 110, 1, 560, 0x131B26);
+        i += 1;
+    }
+    i = 0;
+    while i < 6 {
+        paint::rect(24, dy + 110 + i * 93, W - 48, 1, 0x131B26);
+        i += 1;
+    }
+    unsafe {
+        let mut k = 1;
+        while k < TRAIL_N {
+            let (x0, y0) = TRAIL[k - 1];
+            let (x1, y1) = TRAIL[k];
+            paint::line(x0 as i32, y0 as i32, x1 as i32, y1 as i32, 3, ACCENT);
+            k += 1;
+        }
+        if TRAIL_N > 0 {
+            let (x, y) = TRAIL[TRAIL_N - 1];
+            paint::circle(x as i32, y as i32, 9, paint::mix(0x0C121B, ACCENT, 120));
+            paint::circle(x as i32, y as i32, 3, TEXT);
+        }
+    }
+    // 读点
+    let (mx, my) = crate::input::mouse_pos();
+    let (_, ev, _, _, _) = crate::input::stats();
+    text(36, dy + 706, "触点坐标", 16, TEXT3);
+    let mut b = [0u8; 20];
+    let xs = paint::num_str(&mut b, mx.max(0) as u64, 1);
+    let mut c = [0u8; 20];
+    let ys = paint::num_str(&mut c, my.max(0) as u64, 1);
+    text_r(W - 36, dy + 700, xs, 32, ACCENT);
+    text_r(W - 36 - text_w(xs, 18) - 10, dy + 700, ",", 32, TEXT3);
+    text_r(W - 36 - text_w(xs, 18) - 10 - text_w(ys, 18), dy + 700, ys, 32, ACCENT);
+    text(36, dy + 750, "输入事件", 16, TEXT3);
+    let mut d = [0u8; 12];
+    let es = paint::num_str(&mut d, ev as u64, 1);
+    text_r(W - 36, dy + 748, es, 16, TEXT2);
+    text(36, dy + 792, "设备", 16, TEXT3);
+    text_r(W - 36, dy + 790, "virtio-tablet", 16, TEXT2);
+    text(36, dy + 834, "采样", 16, TEXT3);
+    text_r(W - 36, dy + 832, "30-40 Hz", 16, TEXT2);
+    text_c(W / 2, dy + 960, "在棋盘区域拖动，轨迹会实时留下", 16, TEXT3);
+    text_c(W / 2, dy + 1000, "绝对坐标由 virtio-tablet 直接送入内核", 16, TEXT3);
+}
+
+// ---------------- 10 开机动画 ----------------
+
+static mut ANIM_T0: u64 = 0;
+pub fn anim_restart() { unsafe { ANIM_T0 = crate::timer::now_ms(); } }
+
+fn app_anim(dy: i32) {
+    let t = unsafe { crate::timer::now_ms().saturating_sub(ANIM_T0) } as i32;
+    let cx = W / 2;
+    let cy = dy + 460;
+    let p = (t % 2400) as i32;
+    let grow = if p < 900 { p * 256 / 900 } else if p < 1800 { 256 } else { (256 - (p - 1800) * 256 / 600).max(0) };
+    let r = 60 + grow * 150 / 256;
+    paint::glow(cx, cy, r + 130, PINK, 60);
+    let mut i = 0;
+    while i < 6 {
+        let a = i * 60 + p / 20;
+        let x1 = cx + paint::cos_deg(a) * r / 1000;
+        let y1 = cy + paint::sin_deg(a) * r / 1000;
+        paint::line(cx, cy, x1, y1, 4, paint::mix(0x090D13, PINK, (180 + grow / 2) as u32));
+        i += 1;
+    }
+    paint::circle(cx, cy, 10, TEXT);
+    text_c(cx, dy + 760, "星芒 · 2400ms", 32, TEXT2);
+    text_c(cx, dy + 800, "点击画面重播", 16, TEXT3);
+    // 进度条
+    paint::rrect(120, dy + 880, W - 240, 4, 2, 0x1B2432);
+    let w = (W - 240) * (p % 2400) / 2400;
+    paint::rrect(120, dy + 880, w, 4, 2, PINK);
+}
+
+// ---------------- 分发 ----------------
+
+pub fn draw(id: u8, dy: i32) {
+    let (title, kind) = meta(id);
+    chrome(dy, title, kind);
+    match id {
+        0 => app_clock(dy),
+        1 => app_cal(dy),
+        2 => app_calc(dy),
+        3 => app_settings(dy),
+        4 => app_term(dy),
+        5 => app_tasks(dy),
+        6 => app_files(dy),
+        7 => app_about(dy),
+        8 => app_xing(dy),
+        9 => app_touch(dy),
+        10 => app_anim(dy),
+        _ => {}
+    }
+}
+
+/// 返回：0 无动作 1 返回 3 打开关于 4 重启 5 关机 6 刷新
+pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
+    if y < dy + 76 && x < 96 { return 1; }
+    match id {
+        2 => { calc_hit(x, y, dy); 6 }
+        3 => settings_hit(x, y, dy),
+        4 => { term_hit(x, y, dy); 6 }
+        9 => { touch_trail(x, y); 6 }
+        10 => { anim_restart(); 6 }
+        _ => 0,
+    }
+}

@@ -58,6 +58,11 @@ fn read_cnt() -> u64 {
     v
 }
 
+pub fn spin_ms(ms: u64) {
+    let t = now_ms() + ms;
+    while now_ms() < t {}
+}
+
 pub fn now_ms() -> u64 {
     let f = cntfrq();
     if f == 0 {

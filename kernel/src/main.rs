@@ -6,6 +6,7 @@
 #![allow(static_mut_refs)]
 
 mod cursor;
+mod phone;
 mod exceptions;
 mod ex3;
 mod elf;
@@ -307,21 +308,12 @@ pub extern "C" fn kernel_main(bi: *const BootInfo) -> ! {
     });
 
     let tag = ex3::EX3_TAG;
-    fb::cache_wall(&tag[tag.len().saturating_sub(8)..]);
-    // 开机动画可能在 BACK / 壁纸缓存里留下字与框：重建缓存 + 抹净后台，再画桌面
-    fb::recache_wall();
-    fb::wipe_back();
-    crate::cursor::forget();
-    shell::render_dashboard();
-    // P5-6f：把格式表与包索引导出成 AFS 文本（应用窗终端 aterm 的 formats / pkg 读它）
-    if crate::blk::available() {
-        let _ = crate::formats::export_afs();
-        let _ = crate::shell::pkg_doc();
-    }
+    let _ = tag;
     crate::auth::init();
     let _ = crate::auth::load_from_disk();
     crate::settings::load_dev_mode();
-    shell::run()
+    crate::println!("[PHONE] Aster Phone 1.0 · 竖屏 720x1560 · 触摸已接管");
+    crate::phone::start(ok, ex3_ok, info.avp_elapsed_us as u64)
 }
 
 #[panic_handler]

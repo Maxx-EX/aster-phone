@@ -74,7 +74,7 @@ const BTN_LEFT: u16 = 0x110;
 const BTN_RIGHT: u16 = 0x111;
 const BTN_MIDDLE: u16 = 0x112;
 
-static mut MX: i32 = 760;
+static mut MX: i32 = 360;
 /// 相对鼠标的增益：真实鼠标/USB 透传给的位移常常"太肉"，1.0 走 1 像素在 1024 宽的屏上像拖泥带水
 const REL_GAIN_NUM: i32 = 10;
 const REL_GAIN_DEN: i32 = 10;
@@ -394,13 +394,15 @@ fn mouse_event(typ: u16, code: u16, val: u32) {
             let h = crate::fb::height() as i64;
             let v = (val as i64).clamp(0, 32767);
             match code {
-                ABS_X => unsafe { MX = ((v * (w - 1)) / 32767).clamp(0, w - 1) as i32 },
+                ABS_X => { unsafe { MX = ((v * (w - 1)) / 32767).clamp(0, w - 1) as i32 }; }
+
                 ABS_Y => unsafe { MY = ((v * (h - 1)) / 32767).clamp(0, h - 1) as i32 },
                 _ => {}
             }
         }
         EV_KEY if code == BTN_LEFT => {
             let pressed = val != 0;
+
             unsafe {
                 if pressed {
                     MBTN |= 1;

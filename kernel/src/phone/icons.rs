@@ -111,7 +111,7 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
             let mut i = 0;
             while i < 3 {
                 let yy = cy - px(17.0) + i * px(17.0);
-                line(cx - px(24.0), yy, cx + px(24.0), yy, px(6.0), paint::mix(col, 0x000000, 55));
+                line(cx - px(24.0), yy, cx + px(24.0), yy, px(6.0), paint::mix(col, 0xFFFFFF, 55));
                 line(cx - px(24.0), yy, cx - px(24.0) + px(lens[i as usize]), yy, px(6.0), col);
                 i += 1;
             }
@@ -344,27 +344,27 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
 /// 图标色相：只用来给"深色玻璃底"染一点极淡的颜色差，不是主色
 pub fn hue(k: u8) -> u32 {
     match k {
-        CLOCK => 0x5C7BB8,
-        CAL => 0xB06A62,
-        CALC => 0x5E9E86,
-        SETTINGS => 0x7C8798,
-        TERM => 0x4FA39C,
-        TASKS => 0xB08A52,
-        FILES => 0x5E86B8,
-        ABOUT => 0x8A79C0,
-        XING => 0xB8789A,
-        TOUCH => 0x5D9BC0,
-        ANIM => 0xBFA060,
-        LOCK => 0x8C93A3,
-        STORE => 0x6E86C0,
-        NET => 0x5C8FA8,
-        SHIELD => 0x6FA68C,
-        UPDATE => 0x8E7FB0,
-        WIFI => 0x7C8798,
-        SUN => 0xC0A468,
-        CLOUD => 0x8FA0B4,
-        DATA => 0x6F9A8C,
-        MOON => 0x8C93B8,
-        _ => 0x6A7890,
+        CLOCK => 0x4766A3,
+        CAL => 0x9D574F,
+        CALC => 0x61A189,
+        SETTINGS => 0x677283,
+        TERM => 0x5CB0A9,
+        TASKS => 0xAD874F,
+        FILES => 0x476FA1,
+        ABOUT => 0x503F86,
+        XING => 0x874769,
+        TOUCH => 0x3F7DA2,
+        ANIM => 0x9F8040,
+        LOCK => 0x5C6373,
+        STORE => 0x3F5791,
+        NET => 0x578AA3,
+        SHIELD => 0x599076,
+        UPDATE => 0x5E4F80,
+        WIFI => 0x677283,
+        SUN => 0x977B3F,
+        CLOUD => 0x4B5C70,
+        DATA => 0x659082,
+        MOON => 0x474E73,
+        _ => 0x6F7D95,
     }
 }

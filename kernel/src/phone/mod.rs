@@ -61,6 +61,46 @@ pub fn data_on() -> bool { unsafe { TRAY.data } }
 pub fn toggle_data() { unsafe { TRAY.data = !TRAY.data; toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); } }
 pub fn replay_bootanim() { apps::anim_restart(); }
 
+/// 串口自检/演示用：shell 里 `phone home|lock|shade|app <n>`。
+/// 只改 UI 状态，不伪造系统能力，方便截图与回归。
+pub fn shell_cmd(a: &str) -> bool {
+    let a = a.trim();
+    unsafe {
+        if a == "home" || a == "unlock" {
+            SCREEN = SCR_HOME;
+            ANIM_KIND = 0;
+            SHADE = 0;
+            UNLOCK = 0;
+            return true;
+        }
+        if a == "lock" {
+            SCREEN = SCR_LOCK;
+            ANIM_KIND = 0;
+            SHADE = 0;
+            UNLOCK = 0;
+            return true;
+        }
+        if a == "shade" {
+            SCREEN = SCR_HOME;
+            SHADE = ui::SHADE_MAX;
+            return true;
+        }
+        if let Some(rest) = a.strip_prefix("app ") {
+            if let Ok(n) = rest.trim().parse::<u8>() {
+                if (n as usize) < apps::COUNT {
+                    APP = n;
+                    SCREEN = SCR_APP;
+                    ANIM_KIND = 0;
+                    SHADE = 0;
+                    apps::set_kb(n == 4);
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 pub fn boot_ok() -> bool {
     unsafe { BOOT_HASH_OK && BOOT_EX3_OK }
 }
@@ -96,7 +136,7 @@ fn toast(msg: &'static str) {
 // ---------------- 开机流程 ----------------
 
 fn boot_frame(t: u64) {
-    paint::clear(0x04060A);
+    paint::clear(0xF5F7FB);
     let (hash_ok, ex3_ok, avp) = unsafe { (BOOT_HASH_OK, BOOT_EX3_OK, BOOT_AVP_US) };
 
     let grow = if t < 500 { 0 } else { ((t - 500) * 256 / 1100).min(256) } as i32;
@@ -111,7 +151,7 @@ fn boot_frame(t: u64) {
         let x1 = cx + paint::cos_deg(a) * len / 1000;
         let y1 = cy + paint::sin_deg(a) * len / 1000;
         if len > 4 {
-            paint::line(cx, cy, x1, y1, 4, paint::mix(0x04060A, PINK, (140 + grow / 3) as u32));
+            paint::line(cx, cy, x1, y1, 4, paint::mix(0xF5F7FB, PINK, (140 + grow / 3) as u32));
         }
         i += 1;
     }
@@ -119,8 +159,8 @@ fn boot_frame(t: u64) {
 
     let name_a = ((t.saturating_sub(700)) * 255 / 500).min(255) as u32;
     if name_a > 8 {
-        text_c(cx, 860, "ASTER PHONE", 34, paint::mix(0x04060A, TEXT, name_a));
-        text_c(cx, 912, "手机系统 · 星芒 1.0", 18, paint::mix(0x04060A, TEXT2, name_a));
+        text_c(cx, 860, "ASTER PHONE", 34, paint::mix(0xF5F7FB, TEXT, name_a));
+        text_c(cx, 912, "手机系统 · 星芒 1.0", 18, paint::mix(0xF5F7FB, TEXT2, name_a));
     }
 
     let rows: [(&str, bool, u64); 4] = [
@@ -135,15 +175,15 @@ fn boot_frame(t: u64) {
         if t > app_t {
             let a = ((t - app_t) * 255 / 260).min(255) as u32;
             let y = 1010 + k as i32 * 46;
-            let col = if rows[k].1 { paint::mix(0x04060A, theme::GREEN, a) } else { paint::mix(0x04060A, 0xFF6B6B, a) };
+            let col = if rows[k].1 { paint::mix(0xF5F7FB, theme::GREEN, a) } else { paint::mix(0xF5F7FB, 0x940000, a) };
             paint::circle(186, y + 12, 4, col);
-            text(204, y, rows[k].0, 15, paint::mix(0x04060A, TEXT2, a));
+            text(204, y, rows[k].0, 15, paint::mix(0xF5F7FB, TEXT2, a));
             text_r(534, y, if rows[k].1 { "PASS" } else { "FAIL" }, 15, col);
             if rows[k].2 > 0 {
                 let mut b = [0u8; 12];
                 let s = paint::num_str(&mut b, rows[k].2, 1);
-                text_r(W - 186 - 20, y, s, 13, paint::mix(0x04060A, theme::TEXT3, a));
-                text_r(W - 186, y, "ms", 13, paint::mix(0x04060A, theme::TEXT3, a));
+                text_r(W - 186 - 20, y, s, 13, paint::mix(0xF5F7FB, theme::TEXT3, a));
+                text_r(W - 186, y, "ms", 13, paint::mix(0xF5F7FB, theme::TEXT3, a));
             }
         }
         k += 1;
@@ -151,7 +191,7 @@ fn boot_frame(t: u64) {
 
     if t > 2150 {
         let a = ((t - 2150) * 255 / 350).min(255) as u32;
-        paint::rect_a(0, 0, W, H, 0x000000, a);
+        paint::rect_a(0, 0, W, H, 0xFFFFFF, a);
     }
 }
 
@@ -251,14 +291,19 @@ fn shade_toggle(x: i32, y: i32) {
         2 => unsafe { TRAY.bt = !TRAY.bt; toast(if TRAY.bt { "蓝牙：开（无射频硬件）" } else { "蓝牙：关" }); },
         3 => unsafe { TRAY.dnd = !TRAY.dnd; toast(if TRAY.dnd { "勿扰：开" } else { "勿扰：关" }); },
         4 => unsafe {
-            let nx = x.clamp(72, W - 24);
-            TRAY.bright = ((nx - 72) * 100 / (W - 96)).clamp(12, 100);
+            let nx = x.clamp(ui::SL_TRACK_X, ui::SL_TRACK_X + ui::SL_TRACK_W);
+            TRAY.bright = ((nx - ui::SL_TRACK_X) * 100 / ui::SL_TRACK_W).clamp(12, 100);
         },
         5 => unsafe {
-            let nx = x.clamp(72, W - 24);
-            TRAY.vol = ((nx - 72) * 100 / (W - 96)).clamp(0, 100);
+            let nx = x.clamp(ui::SL_TRACK_X, ui::SL_TRACK_X + ui::SL_TRACK_W);
+            TRAY.vol = ((nx - ui::SL_TRACK_X) * 100 / ui::SL_TRACK_W).clamp(0, 100);
         },
         6 => toast("Aster 1.1 · 触摸与校验就绪"),
+        9 => {
+            // 控制中心右上角的设置钮：真进设置，不是装饰
+            unsafe { SHADE = 0; }
+            open_app(3);
+        },
         8 => unsafe { SHADE = 0; },
         _ => {}
     }

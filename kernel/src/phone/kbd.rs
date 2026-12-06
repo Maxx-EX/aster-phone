@@ -47,16 +47,16 @@ fn glyph(x: i32, y: i32, w: i32, k: u8, col: u32) {
 }
 
 fn key(x: i32, y: i32, w: i32, label: &str, special: bool, active: bool) {
-    let bg = if active { ACCENT } else if special { 0x1B2431 } else { 0x232D3C };
-    let fg = if active { 0x071018 } else { TEXT };
+    let bg = if active { ACCENT } else if special { 0xDEE4EE } else { 0xFFFFFF };
+    let fg = if active { 0xFFFFFF } else { TEXT };
     paint::rrect(x, y, w, 84, 18, bg);
     let fs = if label.len() > 2 { 17 } else if label.len() > 1 { 20 } else { 26 };
     text_c(x + w / 2, y + 24, label, fs, fg);
 }
 
 pub fn draw(top: i32) {
-    paint::rect(0, top, W, H_KB_PAD, 0x0B1017);
-    paint::rect(0, top, W, 1, 0x1A2330);
+    paint::rect(0, top, W, H_KB_PAD, 0xF2F5FA);
+    paint::rect(0, top, W, 1, 0xCFD8E5);
     let kw = 64;
     let gap = 6;
     let x0 = (W - (kw * 10 + gap * 9)) / 2;
@@ -81,15 +81,15 @@ pub fn draw(top: i32) {
         }
         y += 92;
         // shift + 7 + backspace
-        paint::rrect(x0, y, kw, 84, 18, if shift { ACCENT } else { 0x1B2431 });
-        glyph(x0, y, kw, 0, if shift { 0x071018 } else { TEXT });
+        paint::rrect(x0, y, kw, 84, 18, if shift { ACCENT } else { 0xDEE4EE });
+        glyph(x0, y, kw, 0, if shift { 0xFFFFFF } else { TEXT });
         i = 0;
         while i < 7 {
             let l = if sym { SROW2[i as usize] } else { up(ROW2[i as usize], shift) };
             key(x0 + (i + 1) * (kw + gap), y, kw, l, false, false);
             i += 1;
         }
-        paint::rrect(x0 + 8 * (kw + gap), y, kw, 84, 18, 0x1B2431);
+        paint::rrect(x0 + 8 * (kw + gap), y, kw, 84, 18, 0xDEE4EE);
         glyph(x0 + 8 * (kw + gap), y, kw, 1, TEXT);
         y += 92;
         key(x0, y, 96, if sym { "ABC" } else { "123" }, true, false);
@@ -97,7 +97,7 @@ pub fn draw(top: i32) {
         key(x0 + 262, y, 218, "空格", true, false);
         key(x0 + 488, y, 96, ".", true, false);
         paint::rrect(x0 + 592, y, 64, 84, 18, ACCENT);
-        glyph(x0 + 592, y, 64, 2, 0x071018);
+        glyph(x0 + 592, y, 64, 2, 0xFFFFFF);
     }
 }
 

@@ -57,8 +57,8 @@ pub fn mix(a: u32, b: u32, t: u32) -> u32 {
     (ch(16) << 16) | (ch(8) << 8) | ch(0)
 }
 
-pub fn light(c: u32, t: u32) -> u32 { mix(c, 0xFFFFFF, t) }
-pub fn dark(c: u32, t: u32) -> u32 { mix(c, 0x000000, t) }
+pub fn light(c: u32, t: u32) -> u32 { mix(c, 0x000000, t) }
+pub fn dark(c: u32, t: u32) -> u32 { mix(c, 0xFFFFFF, t) }
 
 // ---------------- 基本图元 ----------------
 
@@ -149,9 +149,12 @@ pub fn rrect_grad(x: i32, y: i32, w: i32, h: i32, r: i32, top: u32, bot: u32) {
 
 /// 玻璃卡片
 pub fn panel(x: i32, y: i32, w: i32, h: i32, r: i32, fill_a: u32) {
-    rrect_a(x, y, w, h, r, 0xFFFFFF, fill_a);
+    // 浅色主题下卡片是"白瓷"：白底 + 1px 冷发丝边 + 顶部内高光。
+    // 原来的半透明黑（深色主题的玻璃底）在白底上只会变成一块灰。
+    rrect_a(x, y, w, h, r, 0xFFFFFF, (fill_a + 180).min(234));
+    rrect_stroke(x, y, w, h, r, 1, 0xE3E8F0);
     let dx = corner_inset(0, h, r.min(w / 2));
-    rect_a(x + dx + 1, y, w - dx * 2 - 2, 1, 0xFFFFFF, fill_a / 2 + 8);
+    rect_a(x + dx + 1, y + 1, w - dx * 2 - 2, 1, 0xFFFFFF, 200);
 }
 
 // ---------------- 三角函数（整数查表） ----------------

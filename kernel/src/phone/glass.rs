@@ -137,6 +137,9 @@ fn inset(y: i32, h: i32, r: i32) -> i32 {
 /// 玻璃面板：预模糊壁纸 + 冷色薄雾，边缘 1px 高光 / 1px 暗边
 pub fn glass(x: i32, y: i32, w: i32, h: i32, r: i32, dim: u32) {
     let r = r.min(w / 2).min(h / 2);
+    // 之前锁屏/桌面直接调 glass 而没先 ensure，缓冲全 0，玻璃其实是"黑玻璃"；
+    // 深色主题下看不出来，浅色下立刻暴露。这里自己保证一次。
+    ensure(super::wall_index());
     // 面板底：逐行采样（壁纸的横向变化极弱，纵向渐变才是主体）。
     // 早先按 16px 横条采样会出现可见的竖条纹，这里改成整行同色 + 一层柔光。
     let sx = (x + w / 2) * BC as i32 / W as i32;
@@ -150,7 +153,7 @@ pub fn glass(x: i32, y: i32, w: i32, h: i32, r: i32, dim: u32) {
     }
     // 冷色薄雾：让玻璃里的壁纸"退后"，内容才清晰
     if dim > 0 {
-        paint::rrect_a(x, y, w, h, r, 0x080C14, dim.min(255));
+        paint::rrect_a(x, y, w, h, r, theme::FOG, dim.min(255));
     }
 }
 
@@ -162,13 +165,13 @@ pub fn edge(x: i32, y: i32, w: i32, h: i32, r: i32, strength: u32) {
     while yy < h {
         let dx = inset(yy, h, r);
         let a = if yy < h / 3 { strength } else { strength / 2 };
-        paint::rect_a(x + dx, y + yy, 1, 1, 0xFFFFFF, a);
-        paint::rect_a(x + w - dx - 1, y + yy, 1, 1, 0xFFFFFF, a / 2);
+        paint::rect_a(x + dx, y + yy, 1, 1, 0x000000, a);
+        paint::rect_a(x + w - dx - 1, y + yy, 1, 1, 0x000000, a / 2);
         yy += 1;
     }
     let dx0 = inset(0, h, r);
-    paint::rect_a(x + dx0 + 2, y, w - dx0 * 2 - 4, 1, 0xFFFFFF, strength);
-    paint::rect_a(x + dx0 + 2, y + h - 1, w - dx0 * 2 - 4, 1, 0x000000, strength + 18);
+    paint::rect_a(x + dx0 + 2, y, w - dx0 * 2 - 4, 1, 0x000000, strength);
+    paint::rect_a(x + dx0 + 2, y + h - 1, w - dx0 * 2 - 4, 1, 0xFFFFFF, strength + 18);
 }
 
 /// 一圈 1px 描边（圆角矩形，视觉上贴边）

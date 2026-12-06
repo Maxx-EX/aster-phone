@@ -10,8 +10,8 @@
 use super::apps;
 use super::glass;
 use super::icons;
-use super::paint::{self, rect_a, rrect, rrect_a, text, text_c, text_r, text_w, H, W};
-use super::theme::{self, ACCENT, PINK, TEXT, TEXT2, TEXT3};
+use super::paint::{self, rect_a, rrect, rrect_a, rrect_grad, rrect_stroke, text, text_c, text_r, text_w, H, W};
+use super::theme::{self, ACCENT, ACCENT_DEEP, PINK, TEXT, TEXT2, TEXT3};
 use crate::rtc;
 
 pub const STATUS_H: i32 = 62;
@@ -86,40 +86,32 @@ pub fn status_bar() {
     let s = core::str::from_utf8(&cb).unwrap_or("00:00");
     text(40, 17, s, 24, TEXT);
     let online = crate::net::dhcp_ok();
-    icons::draw(icons::BATT, W - 78, 16, 36, paint::mix(TEXT, 0x000000, 8));
-    icons::draw(icons::WIFI, W - 128, 17, 34, if online { TEXT } else { paint::mix(0x0C1220, TEXT3, 150) });
+    icons::draw(icons::BATT, W - 78, 16, 36, paint::mix(TEXT, 0xFFFFFF, 8));
+    icons::draw(icons::WIFI, W - 128, 17, 34, if online { TEXT } else { paint::mix(0xDFE5F3, TEXT3, 150) });
 }
 
 // ---------------- 图标 ----------------
 
 /// 图标底色：squircle 深玻璃 + 按应用色相做 4% 的染色
 pub fn icon_tile(kind: u8, x: i32, y: i32, s: i32, pressed: bool) {
-    // 按压：以中心为锚缩到 0.9（用户要求的回弹反馈）
-    let s2 = if pressed { s * 9 / 10 } else { s };
+    let s2 = if pressed { s * 92 / 100 } else { s };
     let x = x + (s - s2) / 2;
     let y = y + (s - s2) / 2;
-    let r = s2 * 33 / 100; // squircle 近似：比圆角矩形更"胖"一点
+    let r = s2 * 30 / 100;
     let hue = icons::hue(kind);
-    let top = paint::mix(0x171C26, hue, if pressed { 40 } else { 19 });
-    let bot = paint::mix(0x0A0D13, hue, if pressed { 20 } else { 8 });
 
-    // 投影：贴地一层 + 环境一层
-    rrect_a(x + 1, y + s2 * 750 / 10000, s2 - 2, s2 - 2, r, 0x02040A, 96);
-    rrect_a(x - 2, y + s2 * 4 / 100, s2 + 4, s2 + 2, r + 2, 0x02040A, 40);
+    // 投影：贴地一层 + 环境一层，浅色下靠"淡"而不是"黑"
+    rrect_a(x + 1, y + s2 * 6 / 100, s2 - 2, s2, r, 0x1B2637, 22);
+    rrect_a(x - 3, y + s2 * 3 / 100, s2 + 6, s2, r + 3, 0x1B2637, 9);
 
+    let top = paint::mix(0xFFFFFF, hue, if pressed { 34 } else { 14 });
+    let bot = paint::mix(0xF2F5FA, hue, if pressed { 40 } else { 22 });
     paint::rrect_grad(x, y, s2, s2, r, top, bot);
+    rect_a(x + r, y + 1, s2 - r * 2, 1, 0xFFFFFF, 240);
+    rrect_stroke(x, y, s2, s2, r, 1, 0xE3E8F0);
 
-    // 玻璃体积感：上半部淡雾 + 四边 1px 内高光
-    let sheen = if pressed { 34 } else { 20 };
-    paint::rrect_a(x + 1, y + 1, s2 - 2, s2 / 2, r - 1, 0xFFFFFF, sheen);
-    rect_a(x + r, y + 1, s2 - r * 2, 1, 0xFFFFFF, if pressed { 86 } else { 58 });
-    rect_a(x + 1, y + r / 2, 1, s2 - r, 0xFFFFFF, 16);
-    rect_a(x + s2 - 2, y + r / 2, 1, s2 - r, 0xFFFFFF, 10);
-    rect_a(x + r, y + s2 - 2, s2 - r * 2, 1, 0xFFFFFF, 8);
-
-    // 线稿：近白 + 一丝应用色相，保持"单色"
-    let col = paint::mix(0xFFFFFF, hue, if pressed { 10 } else { 26 });
-    icons::draw(kind, x + s2 * 8 / 100, y + s2 * 8 / 100, s2 * 84 / 100, col);
+    let col = paint::mix(0x17202B, hue, if pressed { 80 } else { 62 });
+    icons::draw(kind, x + s2 * 11 / 100, y + s2 * 11 / 100, s2 * 78 / 100, col);
 }
 
 // ---------------- 天气（占位数据，无传感器/网络源） ----------------
@@ -128,9 +120,9 @@ pub fn weather() -> (&'static str, &'static str) { ("14°", "晴") }
 
 fn weather_chip(x: i32, y: i32, w: i32, h: i32, alpha: u32) {
     let (t, cond) = weather();
-    rrect_a(x, y, w, h, h / 2, 0xFFFFFF, alpha);
-    rect_a(x + h / 2, y, w - h, 1, 0xFFFFFF, alpha + 10);
-    icons::draw(icons::SUN, x + 16, y + (h - 34) / 2, 34, 0xD8C08A);
+    rrect_a(x, y, w, h, h / 2, 0x000000, alpha);
+    rect_a(x + h / 2, y, w - h, 1, 0x000000, alpha + 10);
+    icons::draw(icons::SUN, x + 16, y + (h - 34) / 2, 34, 0x755D27);
     let tw = text(x + 64, y + (h - 32) / 2 - 2, t, 32, TEXT);
     let _ = tw;
     text(x + 64 + 44, y + (h - 16) / 2 - 2, cond, 16, TEXT2);
@@ -150,15 +142,15 @@ pub fn lock_screen(li: &LockInfo) {
     let sl = li.slide;
 
     // 顶部：星芒 + 品牌（字距靠 16px 大写拉出呼吸感）
-    paint::sparkle(W / 2, 66 - sl / 9, 15, paint::mix(0x0A0F18, PINK, 200));
-    text_c(W / 2, 96 - sl / 9, "ASTER PHONE", 16, paint::mix(0x0A0F18, 0xA8BBD6, 190));
+    paint::sparkle(W / 2, 66 - sl / 9, 15, paint::mix(0xE7ECF5, PINK, 200));
+    text_c(W / 2, 96 - sl / 9, "ASTER PHONE", 16, paint::mix(0xE7ECF5, 0x293C57, 190));
 
     // 细体大时钟：176px、笔画 6%，是整屏的锚点
     paint::stroke_pct(6);
     paint::digit_center(W / 2, 148 - sl, s, 176, TEXT);
     paint::stroke_pct(9);
 
-    draw_date(W / 2, 356 - sl, 24, paint::mix(0x0A0F18, TEXT2, 230), true);
+    draw_date(W / 2, 356 - sl, 24, paint::mix(0xE7ECF5, TEXT2, 230), true);
 
     // 天气芯片（数据为占位，无传感器/网络源，标注"演示"不冒充实时天气）
     let cw = 300;
@@ -188,29 +180,29 @@ pub fn lock_screen(li: &LockInfo) {
         let mut ci = 0;
         while ci < 3 {
             let x = nx + ci * colw;
-            if ci > 0 { rect_a(x, cy2 + 26, 1, 80, 0xFFFFFF, 14); }
+            if ci > 0 { rect_a(x, cy2 + 26, 1, 80, 0x000000, 14); }
             text_c(x + colw / 2, cy2 + 22, ["内核", "显示", "签名"][ci as usize], 16, TEXT3);
             ci += 1;
         }
         text_c(nx + colw / 2, cy2 + 60, "Rust", 24, TEXT);
         text_c(nx + colw + colw / 2, cy2 + 66, "720x1560", 16, TEXT2);
         text_c(nx + colw * 2 + colw / 2, cy2 + 60, if super::boot_ok() { "PASS" } else { "FAIL" }, 24,
-               if super::boot_ok() { theme::GREEN } else { 0xFF6B6B });
+               if super::boot_ok() { theme::GREEN } else { 0x940000 });
     }
 
     // 上滑提示：一个会呼吸的小箭头
     let hy = 1180 - sl / 4;
     let bob = if li.pressed { 6 } else { 0 };
     paint::poly(&[(W / 2 - 11, hy + 8 - bob), (W / 2, hy - 4 - bob), (W / 2 + 11, hy + 8 - bob)], 3, TEXT3);
-    text_c(W / 2, hy + 26, "上滑解锁", 24, paint::mix(0x0A0F18, TEXT2, 210));
+    text_c(W / 2, hy + 26, "上滑解锁", 24, paint::mix(0xE7ECF5, TEXT2, 210));
 
     let by = 1298 - sl / 2;
-    rrect_a(84, by, 88, 88, 44, 0xFFFFFF, 14);
-    rrect_a(W - 172, by, 88, 88, 44, 0xFFFFFF, 14);
+    rrect_a(84, by, 88, 88, 44, 0x000000, 14);
+    rrect_a(W - 172, by, 88, 88, 44, 0x000000, 14);
     icons::draw(icons::FLASH, 84 + 24, by + 24, 40, TEXT2);
     icons::draw(icons::CAMERA, W - 172 + 24, by + 24, 40, TEXT2);
 
-    rrect(W / 2 - 78, H - 24, 156, 6, 3, 0xFFFFFF);
+    rrect(W / 2 - 62, H - 26, 124, 5, 3, 0x8A93A2);
     let _ = li.pressed;
 }
 
@@ -282,15 +274,16 @@ pub fn home_screen(hi: &HomeInfo) {
         let (xi, yi) = grid_pos(i);
         let cx = xi + hi.page_x;
         icon_tile(kind, cx, yi, ICON_S, hi.pressed_app == i as i8);
-        text_c(cx + ICON_S / 2, yi + ICON_S + 14, name, 24, paint::mix(0x000000, TEXT, 225));
+        text_c(cx + ICON_S / 2, yi + ICON_S + 14, name, 24, paint::mix(0xFFFFFF, TEXT, 225));
         i += 1;
     }
 
     // Dock：玻璃条 + 常用四个
     let dx = 24;
     let dw = W - 48;
-    glass::glass(dx, DOCK_Y, dw, DOCK_H, 40, 150);
-    glass::edge(dx, DOCK_Y, dw, DOCK_H, 40, 24);
+    rrect_a(dx + 2, DOCK_Y + 6, dw - 4, DOCK_H, 40, 0x1B2637, 16);
+    glass::glass(dx, DOCK_Y, dw, DOCK_H, 40, 206);
+    glass::edge(dx, DOCK_Y, dw, DOCK_H, 40, 26);
     let mut d = 0;
     while d < 4 {
         let id = DOCK_APPS[d as usize];
@@ -299,7 +292,7 @@ pub fn home_screen(hi: &HomeInfo) {
         d += 1;
     }
 
-    rrect(W / 2 - 78, H - 24, 156, 6, 3, 0xFFFFFF);
+    rrect(W / 2 - 62, H - 26, 124, 5, 3, 0x8A93A2);
 }
 
 // ---------------- 控制中心 ----------------
@@ -313,11 +306,17 @@ pub struct Tray {
     pub vol: i32,
 }
 
-pub const TILE_Y0: i32 = 238;
-pub const TILE_H: i32 = 120;
+pub const TILE_Y0: i32 = 160;
+pub const TILE_H: i32 = 126;
 pub const TILE_GAP: i32 = 14;
-pub const SLIDER_Y0: i32 = 512;
-pub const SLIDER_GAP: i32 = 74;
+pub const SLIDER_Y0: i32 = 456;
+pub const SLIDER_GAP: i32 = 100;
+pub const SLIDER_H: i32 = 88;
+pub const NOTE_Y: i32 = 660;
+pub const NOTE_H: i32 = 150;
+/// 滑杆轨道 x 区间（mod.rs 的拖动换算跟着改）
+pub const SL_TRACK_X: i32 = 48;
+pub const SL_TRACK_W: i32 = W - 96;
 
 pub fn tile_rect(i: i32) -> (i32, i32, i32, i32) {
     let c = i % 2;
@@ -329,7 +328,7 @@ pub fn tile_rect(i: i32) -> (i32, i32, i32, i32) {
 }
 
 fn slider_rect(i: i32) -> (i32, i32, i32, i32) {
-    (24, SLIDER_Y0 + i * SLIDER_GAP, W - 48, 56)
+    (24, SLIDER_Y0 + i * SLIDER_GAP, W - 48, SLIDER_H)
 }
 
 /// 返回：0..3 开关，4/5 滑杆，6 通知卡，8 收起，-1 空白
@@ -346,96 +345,108 @@ pub fn shade_hit(x: i32, y: i32) -> i32 {
         if x >= sx && x < sx + sw && y >= sy && y < sy + sh { return 4 + i; }
         i += 1;
     }
-    if y > 700 && y < 860 { return 6; }
-    if y > 860 { return 8; }
+    if x >= W - 32 - 52 && x < W - 32 && y >= 68 && y < 120 { return 9; }
+    if y >= NOTE_Y - 6 && y < NOTE_Y + NOTE_H + 6 { return 6; }
+    // 只有落在面板底部那条"抓手"区域才算点按收起；手指一路拖到面板外不应该顺手关掉
+    if y >= NOTE_Y + NOTE_H + 10 && y <= SHADE_MAX { return 8; }
     -1
 }
 
-fn toggle_tile(i: i32, on: bool, label: &str, sub: &str, ik: u8) {
+fn toggle_tile(i: i32, on: bool, label: &str, sub: &str, ik: u8, hue: u32) {
     let (x, y, w, h) = tile_rect(i);
-    if on {
-        // 开启态：极淡的星芒蓝玻璃，不用纯色块
-        rrect_a(x, y, w, h, 30, paint::mix(0x101A2A, ACCENT, 42), 236);
-        rrect_a(x, y, w, h, 30, 0xFFFFFF, 10);
-    } else {
-        rrect_a(x, y, w, h, 30, 0xFFFFFF, 16);
-    }
-    rect_a(x + 30, y + 1, w - 60, 1, 0xFFFFFF, if on { 40 } else { 26 });
-    rrect_a(x, y, w, h, 30, 0x000000, 0);
-    let fg = if on { 0xFFFFFF } else { TEXT };
-    // 图标：开启态带一点发光
-    if on { paint::glow(x + 56, y + h / 2, 46, ACCENT, 40); }
-    rrect_a(x + 24, y + h / 2 - 24, 48, 48, 16, 0xFFFFFF, if on { 34 } else { 14 });
-    icons::draw(ik, x + 32, y + h / 2 - 16, 32, fg);
-    text(x + 88, y + 26, label, 24, fg);
-    text(x + 88, y + 66, sub, 16, if on { paint::mix(ACCENT, 0xFFFFFF, 40) } else { TEXT3 });
+    let r = 30;
+    // 底：白卡片；开启态叠一层强调色淡染，不做整块纯色
+    rrect_a(x, y, w, h, r, 0xFFFFFF, if on { 214 } else { 196 });
+    if on { rrect_a(x, y, w, h, r, ACCENT, 26); }
+    rrect_stroke(x, y, w, h, r, 1, if on { paint::mix(0xFFFFFF, ACCENT, 90) } else { 0xE3E8F0 });
+    rect_a(x + r, y + 1, w - r * 2, 1, 0xFFFFFF, if on { 130 } else { 160 });
+
+    // 图标胶囊
+    let cy = y + h / 2;
+    rrect_a(x + 22, cy - 23, 46, 46, 15, if on { ACCENT } else { paint::mix(0xFFFFFF, hue, 30) }, 255);
+    if on { paint::glow(x + 45, cy, 40, ACCENT, 34); }
+    icons::draw(ik, x + 30, cy - 15, 30, if on { 0xFFFFFF } else { paint::mix(TEXT, hue, 70) });
+
+    text(x + 82, y + 30, label, 24, TEXT);
+    text(x + 82, y + 72, sub, 16, if on { ACCENT_DEEP } else { TEXT3 });
+    if on { paint::circle(x + w - 24, y + 24, 4, ACCENT); }
 }
 
 fn slider(i: i32, val: i32, ik: u8, label: &str) {
     let (x, y, w, h) = slider_rect(i);
-    let cy = y + h / 2;
-    icons::draw(ik, x + 4, cy - 17, 34, TEXT2);
-    text(x + 48, cy - 32, label, 16, TEXT3);
-    let tx = x + 48;
-    let tw = w - 48;
-    // 轨道 + 已填充段 + 旋钮
-    rrect(tx, cy + 6, tw, 8, 4, 0x2A3342);
-    rrect(tx, cy + 6, tw * val / 100, 8, 4, paint::mix(ACCENT, 0xFFFFFF, 10));
-    paint::circle(tx + tw * val / 100, cy + 10, 15, 0xFFFFFF);
-    paint::circle(tx + tw * val / 100, cy + 10, 15, 0x000000);
-    paint::circle(tx + tw * val / 100, cy + 10, 14, 0xF2F6FF);
+    let r = 28;
+    rrect_a(x, y, w, h, r, 0xFFFFFF, 200);
+    rrect_stroke(x, y, w, h, r, 1, 0xE3E8F0);
+    rect_a(x + r, y + 1, w - r * 2, 1, 0xFFFFFF, 160);
+
+    // 第一行：图标 + 名称 + 百分比；第二行：整条轨道
+    icons::draw(ik, x + 24, y + 18, 28, paint::mix(TEXT2, ACCENT, 40));
+    text(x + 62, y + 20, label, 24, TEXT);
+    let mut vb = [0u8; 6];
+    let vs = paint::num_str(&mut vb, val as u64, 1);
+    text_r(x + w - 24, y + 24, vs, 16, TEXT3);
+
+    let tx = SL_TRACK_X;
+    let tw = SL_TRACK_W;
+    let ty = y + 66;
+    let fw = (tw * val / 100).clamp(0, tw);
+    rrect(tx, ty, tw, 8, 4, 0xE1E6EF);
+    if fw > 4 { rrect_grad(tx, ty, fw, 8, 4, ACCENT_DEEP, ACCENT); }
+    let kx = tx + fw;
+    paint::circle(kx + 1, ty + 15, 14, 0x202B3C);
+    paint::circle(kx, ty + 14, 14, 0xE8EDF5);
+    paint::circle(kx, ty + 14, 12, 0xFFFFFF);
+    rrect_stroke(kx - 12, ty + 2, 24, 24, 12, 1, 0xE6EBF3);
 }
 
 pub fn shade(height: i32, wall: usize, tray: &Tray) {
     if height <= 0 { return; }
-    let scrim = (height as u32 * 200 / SHADE_MAX as u32).min(200);
-    rect_a(0, 0, W, H, 0x000000, scrim);
+    let scrim = (height as u32 * 26 / SHADE_MAX as u32).min(26);
+    rect_a(0, 0, W, H, 0x0B1017, scrim);
 
     let hh = height.min(SHADE_MAX);
 
-    // 面板本体：预模糊壁纸 + 冷雾 + 发丝边（这是"玻璃质感"的三件套）
+    // 面板：模糊壁纸 + 白雾。浅色下靠"更白"分层，不靠"更暗"
     glass::ensure(wall);
-    glass::glass(0, 0, W, hh, 46, 214);
-    // 顶部再压一层冷色，让状态栏上的字有对比
-    rrect_a(0, 0, W, 70, 0, 0x0A1020, 90);
+    glass::glass(0, 0, W, hh, 40, 150);
+    // 面板整体压一层淡青灰：白卡片要在"白面板"上显出层级，只能让面板比卡片更暗一点
+    paint::rrect_a(0, 0, W, hh, 40, 0xDFE6F1, 46);
     let mut sh = 0;
-    while sh < 260 {
-        let a = (16 - sh * 16 / 260) as u32;
+    while sh < 240 {
+        let a = (26 - sh * 26 / 240) as u32;
         if a > 0 { paint::rect_a(0, sh, W, 1, 0xFFFFFF, a); }
         sh += 1;
     }
-    glass::edge(0, 0, W, hh, 46, 34);
+    glass::edge(0, 0, W, hh, 40, 22);
 
-    // 标题区：细体时间
-    let (hi, mi) = hm();
-    let (y, mo, d) = ymd();
-    let cb = hm_buf(hi, mi);
-    let s = core::str::from_utf8(&cb).unwrap_or("00:00");
-    paint::stroke_pct(6);
-    paint::digit_str(s, 36, 84, 96, TEXT);
-    paint::stroke_pct(9);
-    let (yy2, mm2, dd2) = (y, mo, d);
-    let mut bm = [0u8; 4];
+    // 头部：日期 + 两个圆钮
+    let (yy2, mm2, dd2) = ymd();
+    let mut bm = [0u8; 6];
     let ms = paint::num_str(&mut bm, mm2 as u64, 1);
-    let mut bd = [0u8; 4];
+    let mut bd = [0u8; 6];
     let ds = paint::num_str(&mut bd, dd2 as u64, 1);
-    text_r(W - 32, 96, WEEK[weekday(yy2, mm2, dd2) as usize], 24, TEXT2);
-    // 右对齐从右往左摆：日 → 数字 → 月 → 数字
-    let mut rx = W - 32;
-    text_r(rx, 132, "日", 16, TEXT3);
-    rx -= 16;
-    text_r(rx, 132, ds, 16, TEXT3);
-    rx -= text_w(ds, 16);
-    text_r(rx, 132, "月", 16, TEXT3);
-    rx -= 16;
-    text_r(rx, 132, ms, 16, TEXT3);
+    text(32, 68, ms, 32, TEXT);
+    let mut bx = 32 + text_w(ms, 32);
+    text(bx, 76, "月", 16, TEXT2);
+    bx += 18;
+    text(bx, 68, ds, 32, TEXT);
+    bx += text_w(ds, 32);
+    text(bx, 76, "日", 16, TEXT2);
+    text(32, 116, WEEK[weekday(yy2, mm2, dd2) as usize], 16, TEXT3);
+
+    // 只留一个真的能点的圆钮（设置）。原先右侧还有个"电源"，点了没反应，
+    // 那就是装饰性假按钮，删掉。
+    let bxi = W - 32 - 52;
+    rrect_a(bxi, 68, 52, 52, 26, 0xFFFFFF, 210);
+    rrect_stroke(bxi, 68, 52, 52, 26, 1, 0xE3E8F0);
+    icons::draw(icons::SETTINGS, bxi + 13, 81, 26, TEXT2);
 
     // 开关：WiFi / 移动数据 / 蓝牙 / 勿扰
     let wired = crate::net::dhcp_ok();
-    toggle_tile(0, tray.wifi && wired, "无线网络", if wired { "已连接 · ASTER" } else { "未连接" }, icons::WIFI);
-    toggle_tile(1, tray.data, "移动数据", if tray.data { "5G · 1.2 GB" } else { "已关闭" }, icons::DATA);
-    toggle_tile(2, tray.bt, "蓝牙", if tray.bt { "已开启" } else { "已关闭" }, icons::BLUETOOTH);
-    toggle_tile(3, tray.dnd, "勿扰模式", if tray.dnd { "静音中" } else { "关闭" }, icons::MOON);
+    toggle_tile(0, tray.wifi && wired, "无线网络", if wired { "已连接 · ASTER" } else { "未连接" }, icons::WIFI, 0x4A6E9E);
+    toggle_tile(1, tray.data, "移动数据", if tray.data { "5G · 1.2 GB" } else { "已关闭" }, icons::DATA, 0x2C8F62);
+    toggle_tile(2, tray.bt, "蓝牙", if tray.bt { "已开启" } else { "已关闭" }, icons::BLUETOOTH, 0x2F6BD8);
+    toggle_tile(3, tray.dnd, "勿扰模式", if tray.dnd { "静音中" } else { "关闭" }, icons::MOON, 0x6B5AA8);
 
     slider(0, tray.bright, icons::BRIGHT, "亮度");
     slider(1, tray.vol, icons::VOL, "音量");
@@ -443,20 +454,21 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
     // 通知
     let nx = 24;
     let nw = W - 48;
-    let ny = 700;
-    glass::glass(nx, ny, nw, 146, 30, 150);
-    glass::edge(nx, ny, nw, 146, 30, 22);
-    paint::sparkle(nx + 34, ny + 38, 12, PINK);
-    text(nx + 58, ny + 24, "系统", 16, TEXT3);
+    let ny = NOTE_Y;
+    rrect_a(nx, ny, nw, NOTE_H, 30, 0xFFFFFF, 205);
+    rrect_stroke(nx, ny, nw, NOTE_H, 30, 1, 0xE3E8F0);
+    rect_a(nx + 30, ny + 1, nw - 60, 1, 0xFFFFFF, 170);
+    rrect_a(nx + 22, ny + 22, 44, 44, 14, paint::mix(0xFFFFFF, PINK, 34), 255);
+    paint::sparkle(nx + 44, ny + 44, 12, PINK);
+    text(nx + 80, ny + 24, "系统", 16, TEXT3);
     text_r(nx + nw - 24, ny + 24, "刚刚", 16, TEXT3);
-    text(nx + 24, ny + 54, "开机完成 · 校验通过", 32, TEXT);
-    text(nx + 24, ny + 100, "Aster 1.1 · 720x1560 · 触摸就绪", 16, TEXT2);
+    text(nx + 24, ny + 60, "开机完成 · 校验通过", 32, TEXT);
+    text(nx + 24, ny + 106, "AVP 镜像与 EX3 签名均已通过", 16, TEXT2);
 
-    // 收起提示 + 抓手
-    if hh > 700 {
-        text_c(W / 2, hh - 56, "上滑收起", 16, TEXT3);
+    if hh > 760 {
+        text_c(W / 2, hh - 74, "上滑收起", 16, TEXT3);
     }
-    rrect(W / 2 - 78, hh - 26, 156, 6, 3, paint::mix(0x0A0F18, 0xFFFFFF, 120));
+    rrect(W / 2 - 60, hh - 34, 120, 5, 3, paint::mix(0xFFFFFF, TEXT3, 150));
 }
 
 // ---------------- 提示条 ----------------
@@ -467,7 +479,7 @@ pub fn toast(msg: &str, alpha: u32) {
     let w = tw + 60;
     let x = (W - w) / 2;
     let y = H - 196;
-    rrect_a(x, y, w, 68, 34, 0x0E141E, (alpha * 24 / 25) as u32);
-    rrect_a(x, y, w, 68, 34, 0xFFFFFF, (alpha * 12 / 255) as u32);
-    text_c(W / 2, y + 20, msg, 24, paint::mix(0x0E141E, TEXT, alpha.min(255)));
+    rrect_a(x, y, w, 68, 34, 0xE1E7F1, (alpha * 24 / 25) as u32);
+    rrect_a(x, y, w, 68, 34, 0x000000, (alpha * 12 / 255) as u32);
+    text_c(W / 2, y + 20, msg, 24, paint::mix(0xE1E7F1, TEXT, alpha.min(255)));
 }

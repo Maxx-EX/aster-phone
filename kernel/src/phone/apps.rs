@@ -4,7 +4,7 @@
 use super::icons;
 use super::pages;
 use super::paint::{self, text, text_c, text_r, text_w, H, W};
-use super::theme::{ACCENT, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
+use super::theme::{ACCENT, ACCENT_DEEP, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use super::ui;
 
 pub const COUNT: usize = 18;
@@ -38,12 +38,12 @@ pub fn meta(i: u8) -> (&'static str, u8) {
 
 fn chrome(dy: i32, title: &str, kind: u8) {
     // 应用页底 + 顶部一层极淡的冷光，避免"平涂灰"
-    paint::rrect_grad(0, dy - 44, W, H + 44, 48, 0x111725, 0x070A0F);
-    paint::glow(W - 30, dy - 40, 240, 0x2F4E7A, 30);
-    paint::rect_a(0, dy + 96, W, 1, 0xFFFFFF, 12);
+    paint::rrect_grad(0, dy - 44, W, H + 44, 48, 0xDAE0EE, 0xF0F3F8);
+    paint::glow(W - 30, dy - 40, 240, 0x85A4D0, 30);
+    paint::rect_a(0, dy + 96, W, 1, 0x000000, 12);
     icons::draw(icons::BACK, 26, dy + 32, 32, TEXT2);
     text(72, dy + 30, title, 32, TEXT);
-    icons::draw(kind, W - 66, dy + 30, 32, paint::mix(0x090D13, ACCENT, 70));
+    icons::draw(kind, W - 66, dy + 30, 32, paint::mix(0xECF0F6, ACCENT, 70));
 }
 
 // ---------------- 0 时钟 ----------------
@@ -73,7 +73,7 @@ fn app_clock(dy: i32) {
     let cy = dy + 640;
     let r = 210;
     paint::glow(cx, cy, r + 40, ACCENT, 40);
-    paint::ring(cx, cy, r, 2, 0x2A3547);
+    paint::ring(cx, cy, r, 2, 0xB8C3D5);
     let mut i = 0;
     while i < 12 {
         let a = i * 30 - 90;
@@ -136,7 +136,7 @@ fn app_cal(dy: i32) {
     let x0 = (W - cw * 7) / 2;
     let mut i = 0;
     while i < 7 {
-        text_c(x0 + cw * i + cw / 2, dy + 200, wd[i as usize], 16, TEXT3);
+        text_c(x0 + cw * i + cw / 2, dy + 200, wd[i as usize], 16, TEXT2);
         i += 1;
     }
     let first = ui::weekday(y, mo, 1) as i32;
@@ -153,7 +153,7 @@ fn app_cal(dy: i32) {
                 if day == d as i32 {
                     paint::circle(cx, cy, 32, ACCENT);
                     let ds = paint::num_str(&mut b, day as u64, 1);
-                    text_c(cx, cy - 12, ds, 32, 0x06101C);
+                    text_c(cx, cy - 12, ds, 32, 0xE3EDF9);
                 } else {
                     let ds = paint::num_str(&mut b, day as u64, 1);
                     text_c(cx, cy - 11, ds, 32, TEXT);
@@ -165,7 +165,7 @@ fn app_cal(dy: i32) {
         row += 1;
     }
     // 底部信息卡
-    let py = dy + 900;
+    let py = dy + 812;
     paint::panel(32, py, W - 64, 260, 30, 20);
     let wds = ["日", "一", "二", "三", "四", "五", "六"];
     let wd_today = ui::weekday(y, mo, d as u32) as usize;
@@ -188,7 +188,7 @@ fn app_cal(dy: i32) {
     wl[wn] = wch[0]; wl[wn + 1] = wch[1]; wl[wn + 2] = wch[2];
     text_r(W - 56, py + 58, core::str::from_utf8(&wl[..6]).unwrap_or("-"), 32, TEXT2);
 
-    paint::rect_a(56, py + 128, W - 112, 1, 0xFFFFFF, 18);
+    paint::rect_a(56, py + 128, W - 112, 1, 0x000000, 18);
     text(56, py + 150, "本年第几周", 16, TEXT3);
     let mut wb = [0u8; 8];
     let ws = paint::num_str(&mut wb, week as u64, 1);
@@ -319,19 +319,19 @@ fn app_calc(dy: i32) {
 
     // 键盘
     let kw = (W - 64 - 54) / 4;
-    let kh = 146;
+    let kh = 208;
     let mut r = 0;
     while r < 5 {
         let mut c = 0;
         while c < 4 {
             let label = KEYS[r][c];
             let x = 32 + c as i32 * (kw + 18);
-            let y = dy + 380 + r as i32 * (kh + 18);
+            let y = dy + 372 + r as i32 * (kh + 22);
             let accent = matches!(label, "=" | "/" | "*" | "-" | "+");
-            let bg = if label == "=" { ACCENT } else if accent { 0x1E2838 } else { 0x151C27 };
-            let fg = if label == "=" { 0x06101C } else if accent { ACCENT } else { TEXT };
-            paint::rrect(x, y, kw, kh, 40, bg);
-            text_c(x + kw / 2, y + kh / 2 - 16, label, 34, fg);
+            let bg = if label == "=" { ACCENT } else if accent { 0xD9E4F7 } else { 0xFFFFFF };
+            let fg = if label == "=" { 0xFFFFFF } else if accent { ACCENT_DEEP } else { TEXT };
+            paint::rrect(x, y, kw, kh, 44, bg);
+            text_c(x + kw / 2, y + kh / 2 - 18, label, 36, fg);
             c += 1;
         }
         r += 1;
@@ -340,7 +340,7 @@ fn app_calc(dy: i32) {
 
 fn calc_hit(x: i32, y: i32, dy: i32) {
     let kw = (W - 64 - 54) / 4;
-    let kh = 146;
+    let kh = 208;
     let mut r = 0;
     while r < 5 {
         let mut c = 0;
@@ -394,7 +394,7 @@ const SET_G: [(&str, &[SetIt]); 4] = [
         SetIt { icon: icons::DATA, hue: GREEN, title: "移动数据", sub: "模拟蜂窝 · 计费演示", val: "", vcol: TEXT3, right: R_SWITCH, act: 2 },
     ]),
     ("显示与声音", &[
-        SetIt { icon: icons::XING, hue: ACCENT, title: "桌面和壁纸", sub: "四套深空配色", val: "深空", vcol: TEXT2, right: R_VALUE, act: 4 },
+        SetIt { icon: icons::XING, hue: ACCENT, title: "桌面和壁纸", sub: "四套浅色壁纸", val: "雾白", vcol: TEXT2, right: R_VALUE, act: 4 },
         SetIt { icon: icons::BRIGHT, hue: AMBER, title: "显示和亮度", sub: "手动亮度 · 无环境光传感器", val: "手动", vcol: TEXT2, right: R_VALUE, act: 0 },
         SetIt { icon: icons::VOL, hue: PINK, title: "声音和振动", sub: "仅界面音效占位", val: "占位", vcol: TEXT3, right: R_VALUE, act: 0 },
     ]),
@@ -403,8 +403,8 @@ const SET_G: [(&str, &[SetIt]); 4] = [
         SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全", sub: "AVP + EX3 已校验", val: "已校验", vcol: GREEN, right: R_VALUE, act: 3 },
     ]),
     ("系统", &[
-        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.1.5", vcol: TEXT2, right: R_VALUE, act: 8 },
-        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.1.5", vcol: TEXT2, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.1.6", vcol: TEXT2, right: R_VALUE, act: 8 },
+        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.1.6", vcol: TEXT2, right: R_VALUE, act: 3 },
         SetIt { icon: icons::TERM, hue: AMBER, title: "开发者选项", sub: "已解锁 · 调试与诊断", val: "已解锁", vcol: AMBER, right: R_VALUE, act: 7 },
     ]),
 ];
@@ -432,19 +432,19 @@ fn set_row_y(dy: i32, g: usize, i: i32) -> i32 {
 
 /// 圆形徽标：低饱和填充 + 同色线稿图标（不是照搬 Android 的高饱和色块）
 fn set_badge(cx: i32, cy: i32, icon: u8, hue: u32) {
-    paint::circle(cx, cy, 30, paint::mix(0x0B1018, hue, 64));
-    paint::ring(cx, cy, 30, 1, paint::mix(0x0B1018, hue, 96));
-    icons::draw(icon, cx - 16, cy - 16, 32, paint::mix(hue, 0xFFFFFF, 150));
+    paint::circle(cx, cy, 30, paint::mix(0xE7ECF4, hue, 64));
+    paint::ring(cx, cy, 30, 1, paint::mix(0xE7ECF4, hue, 96));
+    icons::draw(icon, cx - 16, cy - 16, 32, paint::mix(hue, 0x000000, 150));
 }
 
 fn app_settings(dy: i32) {
     // 搜索条（本内核无输入法，明确标注占位，不装作能用）
     let sy = dy + 112;
-    paint::rrect(SET_PAD, sy, W - SET_PAD * 2, 76, 38, 0x121826);
+    paint::rrect(SET_PAD, sy, W - SET_PAD * 2, 76, 38, 0xD9DFED);
     super::glass::edge(SET_PAD, sy, W - SET_PAD * 2, 76, 38, 10);
     icons::draw(icons::SEARCH, SET_PAD + 26, sy + 22, 30, TEXT3);
     text(SET_PAD + 68, sy + 24, "搜索设置项", 24, TEXT3);
-    text_r(W - SET_PAD - 24, sy + 30, "占位 · 无输入法", 16, paint::mix(0x121826, TEXT3, 190));
+    text_r(W - SET_PAD - 24, sy + 30, "占位 · 无输入法", 16, paint::mix(0xD9DFED, TEXT3, 190));
 
     let mut g = 0;
     while g < 4 {
@@ -456,7 +456,7 @@ fn app_settings(dy: i32) {
         while i < cnt {
             let y = set_row_y(dy, g, i);
             if i > 0 {
-                paint::rect_a(SET_PAD + 88, y, W - SET_PAD * 2 - 88, 1, 0xFFFFFF, 10);
+                paint::rect_a(SET_PAD + 88, y, W - SET_PAD * 2 - 88, 1, 0x000000, 10);
             }
             let it = &SET_G[g].1[i as usize];
             set_badge(SET_PAD + 46, y + SET_RH / 2, it.icon, it.hue);
@@ -470,7 +470,7 @@ fn app_settings(dy: i32) {
                 _ => {
                     let col = it.vcol;
                     let v = if it.act == 4 {
-                        let names = ["深空", "极光", "暮色", "石墨"];
+                        let names = ["雾白", "晨蓝", "暖沙", "纸白"];
                         names[super::wall_index() % 4]
                     } else { it.val };
                     text_r(W - SET_PAD - 44, y + 30, v, 16, col);
@@ -481,7 +481,7 @@ fn app_settings(dy: i32) {
         }
         g += 1;
     }
-    text_c(W / 2, dy + 1432, "Aster Phone 1.1.5 · Rust no_std · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1432, "Aster Phone 1.1.6 · Rust no_std · 无定工作室", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
@@ -512,7 +512,7 @@ const SU_RH: i32 = 100;
 
 fn app_sysupd(dy: i32) {
     let rows: [(&str, &str, u8, u32, &str); 5] = [
-        ("软件更新", "1.1.5 · A/B 双槽", icons::UPDATE, ACCENT, "1.1.5"),
+        ("软件更新", "1.1.6 · A/B 双槽", icons::UPDATE, ACCENT, "1.1.6"),
         ("语言和输入法", "简体中文 · 无第三方输入法", icons::TERM, PINK, "zh-CN"),
         ("日期和时间", "系统时钟 · UTC+8", icons::CLOCK, GREEN, "UTC+8"),
         ("重置", "未实现 · 不提供一键清空", icons::POWER, AMBER, "—"),
@@ -525,7 +525,7 @@ fn app_sysupd(dy: i32) {
     let mut i = 0;
     while i < cnt {
         let y = dy + 132 + i * SU_RH;
-        if i > 0 { paint::rect_a(SET_PAD + 88, y, W - SET_PAD * 2 - 88, 1, 0xFFFFFF, 10); }
+        if i > 0 { paint::rect_a(SET_PAD + 88, y, W - SET_PAD * 2 - 88, 1, 0x000000, 10); }
         let r = rows[i as usize];
         set_badge(SET_PAD + 46, y + SU_RH / 2, r.2, r.3);
         text(SET_PAD + 92, y + 24, r.0, 24, TEXT);
@@ -560,6 +560,23 @@ fn app_sysupd(dy: i32) {
     let s = core::str::from_utf8(&line[..n]).unwrap_or("-");
     text(SET_PAD + 4, dy + 132 + cnt * SU_RH + 42, "系统时钟（真实）", 16, TEXT3);
     text(SET_PAD + 4, dy + 132 + cnt * SU_RH + 74, s, 32, TEXT);
+
+    // 更新记录：只写真实做过的三件事，不编造版本号
+    let chy = dy + 132 + cnt * SU_RH + 150;
+    paint::panel(SET_PAD, chy, W - SET_PAD * 2, 300, 30, 20);
+    text(SET_PAD + 24, chy + 22, "更新记录", 16, TEXT3);
+    let log = [
+        ("1.1.6", "默认浅色主题 · 控制中心重排 · 图标与开关重绘"),
+        ("1.1.5", "设置页分组卡片 · 新增系统与更新 · 日历补全年月日"),
+        ("1.1.4", "176px 数字改点阵 · 触控页坐标顺序修正"),
+    ];
+    let mut li = 0;
+    while li < 3 {
+        let ly = chy + 58 + li * 76;
+        text(SET_PAD + 24, ly, log[li as usize].0, 16, ACCENT_DEEP);
+        text(SET_PAD + 108, ly - 4, log[li as usize].1, 16, TEXT2);
+        li += 1;
+    }
 }
 
 fn sysupd_hit(_x: i32, y: i32, dy: i32) -> u8 {
@@ -758,7 +775,7 @@ fn app_term(dy: i32) {
     let rows = unsafe { TLN } as i32;
     let mut iy = top + rows * 34 + 6;
     if iy > bottom - 64 { iy = bottom - 64; }
-    paint::rect(28, iy - 10, W - 56, 1, 0x1E2634);
+    paint::rect(28, iy - 10, W - 56, 1, 0xCBD3E1);
     text(36, iy + 6, "$", 32, GREEN);
     let input = unsafe { core::str::from_utf8(&TIN[..TIN_N]).unwrap_or("") };
     let ex = text(58, iy + 4, input, 32, TEXT);
@@ -786,7 +803,7 @@ fn app_tasks(dy: i32) {
     while i < 3 {
         let x = 32 + i * (cw + 12);
         let y = dy + 104;
-        paint::rrect(x, y, cw, 132, 30, 0x141B25);
+        paint::rrect(x, y, cw, 132, 30, 0xDAE1EB);
         let (lbl, val) = match i {
             0 => ("任务", n as u32),
             1 => ("切换", crate::sched::switches_total()),
@@ -802,7 +819,7 @@ fn app_tasks(dy: i32) {
     text(36, dy + 268, "调度器任务", 32, TEXT3);
     if n == 0 {
         paint::panel(28, dy + 312, W - 56, 210, 30, 18);
-        paint::circle(W / 2, dy + 372, 22, 0x1E2838);
+        paint::circle(W / 2, dy + 372, 22, 0xC7D1E1);
         paint::circle(W / 2, dy + 372, 7, TEXT3);
         text_c(W / 2, dy + 412, "暂无用户任务", 32, TEXT);
         text_c(W / 2, dy + 456, "图形栈运行在内核主循环里", 16, TEXT3);
@@ -811,7 +828,7 @@ fn app_tasks(dy: i32) {
         let mut k = 0;
         while k < n && k < 8 {
             let y = dy + 312 + k as i32 * 96;
-            paint::rrect(28, y, W - 56, 84, 30, 0x141B25);
+            paint::rrect(28, y, W - 56, 84, 30, 0xDAE1EB);
             let st = match list[k].state {
                 0 => ("就绪", GREEN),
                 1 => ("运行", ACCENT),
@@ -836,7 +853,7 @@ fn app_tasks(dy: i32) {
 // ---------------- 6 文件 ----------------
 
 fn app_files(dy: i32) {
-    paint::rrect(28, dy + 110, W - 56, 110, 32, 0x141B25);
+    paint::rrect(28, dy + 110, W - 56, 110, 32, 0xDAE1EB);
     icons::draw(icons::FILES, 52, dy + 136, 46, TEXT3);
     text(114, dy + 130, "未挂载块设备", 32, TEXT);
     text(114, dy + 162, "QEMU 启动未带 -drive，AFS 根为空", 16, TEXT3);
@@ -851,7 +868,7 @@ fn app_files(dy: i32) {
     let mut i = 0;
     while i < 4 {
         let y = dy + 300 + i as i32 * 92;
-        paint::rrect(28, y, W - 56, 76, 32, 0x111823);
+        paint::rrect(28, y, W - 56, 76, 32, 0xDCE3EE);
         icons::draw(icons::TERM, 48, y + 20, 36, ACCENT);
         text(100, y + 16, items[i].0, 32, TEXT);
         text(100, y + 44, items[i].1, 16, TEXT3);
@@ -869,7 +886,7 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.1.4 · 星芒", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.1.6 · 雾白", 16, TEXT3);
 
     let rows: [(&str, &str); 6] = [
         ("内核", "aster-kernel 0.1.0"),
@@ -883,8 +900,8 @@ fn app_about(dy: i32) {
     while i < 6 {
         let y = dy + 380 + i as i32 * 62;
         text(40, y, rows[i].0, 16, TEXT3);
-        text_r(W - 40, y - 1, rows[i].1, 32, TEXT2);
-        paint::rect(40, y + 42, W - 80, 1, 0x161E29);
+        text_r(W - 40, y + 2, rows[i].1, 24, TEXT2);
+        paint::rect(40, y + 40, W - 80, 1, 0xE3E9F2);
         i += 1;
     }
 
@@ -909,7 +926,7 @@ fn app_about(dy: i32) {
         let y = dy + 1040 + k as i32 * 60;
         text(48, y + 6, sec[k].0, 24, TEXT);
         text_r(W - 48, y + 10, sec[k].1, 16, if sec[k].2 { GREEN } else { TEXT3 });
-        if k < 3 { paint::rect(48, y + 46, W - 96, 1, 0xFFFFFF); }
+        if k < 3 { paint::rect(48, y + 46, W - 96, 1, 0xE3E9F2); }
         k += 1;
     }
     text_c(W / 2, dy + 1310, "Aster OS · 手机形态移植 · 无定工作室", 16, TEXT3);
@@ -920,7 +937,7 @@ fn app_about(dy: i32) {
 static SRC: &str = "// 星语：Aster 的脚本语言\nfn fib(n) {\n    if n < 2 { return n }\n    return fib(n - 1) + fib(n - 2)\n}\n\nlet i = 0\nwhile i < 10 {\n    print(fib(i))\n    i = i + 1\n}\n";
 
 fn app_xing(dy: i32) {
-    paint::rrect(24, dy + 110, W - 48, 600, 32, 0x0E141D);
+    paint::rrect(24, dy + 110, W - 48, 600, 32, 0xE2E8F1);
     let lines: [&str; 11] = [
         "// 星语：Aster 的脚本语言",
         "fn fib(n) {",
@@ -939,9 +956,9 @@ fn app_xing(dy: i32) {
         let y = dy + 140 + i as i32 * 50;
         let mut b = [0u8; 4];
         let ns = paint::num_str(&mut b, (i + 1) as u64, 1);
-        text_r(56, y, ns, 13, 0x3A475C);
+        text_r(56, y, ns, 13, 0xA3B0C5);
         let line = lines[i];
-        let col = if line.trim_start().starts_with("//") { 0x4E5E75 }
+        let col = if line.trim_start().starts_with("//") { 0x8A9AB1 }
             else if line.starts_with("fn") || line.starts_with("while") { PINK }
             else if line.contains("return") || line.contains("print") { ACCENT }
             else { TEXT };
@@ -971,16 +988,16 @@ pub fn touch_trail(x: i32, y: i32) {
 }
 
 fn app_touch(dy: i32) {
-    paint::rrect(24, dy + 110, W - 48, 680, 32, 0x0C121B);
+    paint::rrect(24, dy + 110, W - 48, 680, 32, 0xE4EAF3);
     // 网格
     let mut i = 0;
     while i < 8 {
-        paint::rect(24 + i * 84, dy + 110, 1, 680, 0x131B26);
+        paint::rect(24 + i * 84, dy + 110, 1, 680, 0xD9E1EC);
         i += 1;
     }
     i = 0;
     while i < 8 {
-        paint::rect(24, dy + 110 + i * 85, W - 48, 1, 0x131B26);
+        paint::rect(24, dy + 110 + i * 85, W - 48, 1, 0xD9E1EC);
         i += 1;
     }
     unsafe {
@@ -993,7 +1010,7 @@ fn app_touch(dy: i32) {
         }
         if TRAIL_N > 0 {
             let (x, y) = TRAIL[TRAIL_N - 1];
-            paint::circle(x as i32, y as i32, 9, paint::mix(0x0C121B, ACCENT, 120));
+            paint::circle(x as i32, y as i32, 9, paint::mix(0xE4EAF3, ACCENT, 120));
             paint::circle(x as i32, y as i32, 3, TEXT);
         }
     }
@@ -1020,8 +1037,8 @@ fn app_touch(dy: i32) {
     text_r(W - 36, dy + 952, "30-40 Hz", 16, TEXT2);
     // 清除按钮
     let (bx, by, bw2, bh2) = ((W - 240) / 2, dy + 1150, 240, 84);
-    paint::rrect(bx, by, bw2, bh2, 42, 0x1A2331);
-    paint::rrect_stroke(bx, by, bw2, bh2, 42, 1, 0x27354A);
+    paint::rrect(bx, by, bw2, bh2, 42, 0xCED7E5);
+    paint::rrect_stroke(bx, by, bw2, bh2, 42, 1, 0xB5C3D8);
     text_c(W / 2, by + 26, "清除轨迹", 32, TEXT2);
     text_c(W / 2, dy + 1290, "在画板区域拖动，轨迹会实时留下", 16, TEXT3);
     text_c(W / 2, dy + 1092, "绝对坐标由 virtio-tablet 直接送入内核", 16, TEXT3);
@@ -1045,14 +1062,14 @@ fn app_anim(dy: i32) {
         let a = i * 60 + p / 20;
         let x1 = cx + paint::cos_deg(a) * r / 1000;
         let y1 = cy + paint::sin_deg(a) * r / 1000;
-        paint::line(cx, cy, x1, y1, 4, paint::mix(0x090D13, PINK, (180 + grow / 2) as u32));
+        paint::line(cx, cy, x1, y1, 4, paint::mix(0xECF0F6, PINK, (180 + grow / 2) as u32));
         i += 1;
     }
     paint::circle(cx, cy, 10, TEXT);
     text_c(cx, dy + 760, "星芒 · 2400ms", 32, TEXT2);
     text_c(cx, dy + 800, "点击画面重播", 16, TEXT3);
     // 进度条
-    paint::rrect(120, dy + 880, W - 240, 4, 2, 0x1B2432);
+    paint::rrect(120, dy + 880, W - 240, 4, 2, 0xCDD6E4);
     let w = (W - 240) * (p % 2400) / 2400;
     paint::rrect(120, dy + 880, w, 4, 2, PINK);
 }

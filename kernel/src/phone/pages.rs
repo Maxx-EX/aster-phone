@@ -18,28 +18,36 @@ pub fn card(x: i32, y: i32, w: i32, h: i32, r: i32) {
 
 pub fn pill(x: i32, y: i32, w: i32, h: i32, label: &str, active: bool) {
     if active {
-        paint::rrect(x, y, w, h, h / 2, paint::mix(0x111B2B, ACCENT, 58));
-        paint::rrect_stroke(x, y, w, h, h / 2, 1, paint::mix(0x111B2B, ACCENT, 120));
+        paint::rrect(x, y, w, h, h / 2, paint::mix(0xD4DEEE, ACCENT, 58));
+        paint::rrect_stroke(x, y, w, h, h / 2, 1, paint::mix(0xD4DEEE, ACCENT, 120));
     } else {
-        paint::rrect(x, y, w, h, h / 2, 0x171F2A);
+        paint::rrect(x, y, w, h, h / 2, 0xD5DDE8);
     }
     text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, if active { TEXT } else { TEXT2 });
 }
 
 pub fn btn(x: i32, y: i32, w: i32, h: i32, label: &str, primary: bool) {
     if primary {
-        paint::rrect(x, y, w, h, h / 2, paint::mix(0x0E1826, ACCENT, 82));
-        text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, 0x070C14);
+        // 主按钮就用强调色实底：浅色主题下"淡蓝底 + 白字"会糊成一片
+        paint::rrect(x, y, w, h, h / 2, ACCENT);
+        paint::rect_a(x + h / 2, y + 1, w - h, 1, 0xFFFFFF, 46);
+        text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, 0xFFFFFF);
     } else {
-        paint::rrect(x, y, w, h, h / 2, 0x1B2330);
-        paint::rrect_stroke(x, y, w, h, h / 2, 1, 0x2C3848);
+        paint::rrect(x, y, w, h, h / 2, 0xFFFFFF);
+        paint::rrect_stroke(x, y, w, h, h / 2, 1, 0xDCE2EC);
         text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, TEXT);
     }
 }
 
 pub fn switch(x: i32, y: i32, on: bool) {
-    paint::rrect(x, y, 78, 42, 21, if on { paint::mix(0x10202E, GREEN, 148) } else { 0x2A3342 });
-    paint::circle(x + if on { 57 } else { 21 }, y + 21, 15, 0xF2F6FF);
+    let track = if on { super::theme::GREEN } else { 0xD6DCE6 };
+    paint::rrect(x, y + 1, 78, 42, 21, paint::mix(track, 0x8B95A6, 40));
+    paint::rrect(x, y, 78, 42, 21, track);
+    if on { paint::rect_a(x + 21, y + 2, 36, 2, 0xFFFFFF, 46); }
+    let kx = x + if on { 56 } else { 22 };
+    paint::circle(kx, y + 22, 16, 0x7E8898);
+    paint::circle(kx, y + 21, 16, paint::mix(track, 0xFFFFFF, 40));
+    paint::circle(kx, y + 21, 14, 0xFFFFFF);
 }
 
 fn kv(x: i32, y: i32, k: &str, v: &str) {
@@ -48,7 +56,7 @@ fn kv(x: i32, y: i32, k: &str, v: &str) {
 }
 
 fn hline(x: i32, y: i32, w: i32) {
-    paint::rect_a(x, y, w, 1, 0xFFFFFF, 14);
+    paint::rect_a(x, y, w, 1, 0x000000, 14);
 }
 
 fn num(buf: &mut [u8; 24], v: u64) -> &str {
@@ -217,7 +225,7 @@ pub fn app_store(dy: i32) {
             card(24, ry, W - 48, rh, 26);
             let p = &pkgidx::PKGS[idx];
             // 包名首字母做成小方块，视觉上像"应用图标"
-            paint::rrect(40, ry + 28, 44, 44, 14, paint::mix(0x111A26, ACCENT, 40));
+            paint::rrect(40, ry + 28, 44, 44, 14, paint::mix(0xD9E2EE, ACCENT, 40));
             let mut nb = [0u8; 2];
             nb[0] = p.name.as_bytes()[0].to_ascii_uppercase();
             let ns = core::str::from_utf8(&nb).unwrap_or("?");
@@ -418,7 +426,7 @@ pub fn app_net(dy: i32) {
             while k < 4 {
                 let bh = 8 + k * 6;
                 paint::rrect(W - 60 - (4 - k) * 12, ry + 38 - bh, 6, bh, 2,
-                             if k < bars { TEXT2 } else { 0x2A3342 });
+                             if k < bars { TEXT2 } else { 0xBDC6D5 });
                 k += 1;
             }
             i += 1;
@@ -561,7 +569,7 @@ pub fn app_perm(dy: i32) {
     text(48, y + 124, "开启后：终端直通内核 ABI，不经用户态隔离校验", 16, TEXT2);
     text(48, y + 152, "仅本机 shell 有效；不提供远程 root，也不写 sepolicy", 16, TEXT3);
     text(48, y + 180, if on { "风险：应用可读任意 AFS 文件（演示环境）" } else { "风险：无（默认关闭）" }, 16,
-         if on { 0xE0A870 } else { TEXT3 });
+         if on { 0x8F571F } else { TEXT3 });
 
     // 权限矩阵
     let ty = y + 244;
@@ -584,8 +592,8 @@ pub fn app_perm(dy: i32) {
         while c2 < 4 {
             let cx = gx + c2 * gw + gw / 2;
             let ok = unsafe { PERM[r as usize][c2 as usize] } != 0;
-            paint::circle(cx, ry + 34, 16, if ok { paint::mix(0x10202E, GREEN, 120) } else { 0x232C3A });
-            if ok { icons::draw(icons::CHEV, cx - 10, ry + 24, 24, 0x07110C); }
+            paint::circle(cx, ry + 34, 16, if ok { paint::mix(0xD1E1EF, GREEN, 120) } else { 0xC5CEDC });
+            if ok { icons::draw(icons::CHEV, cx - 10, ry + 24, 24, 0xEEF8F3); }
             c2 += 1;
         }
         r += 1;
@@ -650,7 +658,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.1.4 · 星芒", 32, TEXT);
+    text(112, y + 50, "1.1.6 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);
@@ -664,13 +672,13 @@ pub fn app_update(dy: i32) {
     text(48, y2 + 22, "更新槽位", 16, TEXT3);
     let a_cur = update::boot_slot() == 0;
     // A 槽
-    paint::rrect(48, y2 + 54, (W - 96 - 16) / 2, 96, 22, if a_cur { paint::mix(0x101A2A, ACCENT, 40) } else { 0x171F2A });
+    paint::rrect(48, y2 + 54, (W - 96 - 16) / 2, 96, 22, if a_cur { paint::mix(0xD5DFEF, ACCENT, 40) } else { 0xD5DDE8 });
     text(72, y2 + 70, "A 槽", 24, TEXT);
     text(72, y2 + 104, if a_cur { "运行中 · 内嵌" } else { "可回滚" }, 16, TEXT3);
     // B 槽
     let bx = 48 + (W - 96 - 16) / 2 + 16;
     let b_cur = update::boot_slot() == 1;
-    paint::rrect(bx, y2 + 54, (W - 96 - 16) / 2, 96, 22, if b_cur { paint::mix(0x101A2A, ACCENT, 40) } else { 0x171F2A });
+    paint::rrect(bx, y2 + 54, (W - 96 - 16) / 2, 96, 22, if b_cur { paint::mix(0xD5DFEF, ACCENT, 40) } else { 0xD5DDE8 });
     text(bx + 24, y2 + 70, "B 槽", 24, TEXT);
     text(bx + 24, y2 + 104, if b_cur { "运行中 · 磁盘" } else { "待写入" }, 16, TEXT3);
 

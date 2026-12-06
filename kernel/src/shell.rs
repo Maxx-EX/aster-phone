@@ -1372,6 +1372,16 @@ pub fn run() -> ! {
                     }
                 }
             },
+            l if l == "phone" || l.starts_with("phone ") => {
+                let a = l[5..].trim();
+                if a.is_empty() {
+                    println!("  用法: phone home|lock|shade|app <n>");
+                } else if crate::phone::shell_cmd(a) {
+                    println!("  UI → {}", a);
+                } else {
+                    println!("  不认识的参数: {}", a);
+                }
+            },
             "panic" => {
                 println!("  这是自检命令：接下来内核会真的停下，用来验证崩溃屏");
                 println!("  串口留证据，屏幕（如果有）画一张红屏，然后不再回来");

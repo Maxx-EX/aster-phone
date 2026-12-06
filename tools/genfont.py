@@ -164,6 +164,78 @@ def ink_lr(rows, w):
     return (l, r)
 
 
+
+DIGIT_H = 176  # 大数字原生像素高（cap height），调用侧再缩放到需要的高度
+DIGIT_CHARS = "0123456789:"
+
+
+def gen_digits():
+    """生成 kernel/src/digits.rs：Inter Light 的 0-9 与冒号，176px 原生点阵。
+
+    以前大时钟是 paint::digit 手绘矢量笔画，'3' 的两段弧在接缝处有凹口、
+    '5' 的竖笔和碗形接不顺，放大到 176px 很显眼。改用真字体点阵后，
+    形状即 Inter 的形状，只在需要更小的场合做轻微缩小（不吃放大糊）。
+    """
+    path = "/home/user/fonts/Inter-Light.ttf"
+    if not Path(path).exists():
+        path = "/home/user/fonts/Inter.ttf"
+    # 先量一次 cap height，再把字号标到 DIGIT_H
+    probe = ImageFont.truetype(path, 200)
+    img = Image.new("L", (400, 400), 0)
+    ImageDraw.Draw(img).text((40, 300), "0", font=probe, fill=255, anchor="ls")
+    bb = img.getbbox()
+    cap = bb[3] - bb[1]
+    size = int(round(200 * DIGIT_H / cap))
+    font = ImageFont.truetype(path, size)
+
+    out = []
+    out.append("// 由 tools/genfont.py 生成，勿手改。")
+    out.append("// 大数字：Inter Light，cap height 176px 原生点阵（4bit/像素，行宽补齐偶数）。")
+    out.append(f"pub const DG_H: usize = {DIGIT_H};")
+    out.append(f"pub const DG_N: usize = {len(DIGIT_CHARS)};")
+    out.append("pub static DG_CH: [char; DG_N] = [" + ", ".join(f"'{c}'" for c in DIGIT_CHARS) + "];")
+
+    ws, hs, dxs, dys, advs, offs, blob = [], [], [], [], [], [], []
+    nib = 0
+    for ch in DIGIT_CHARS:
+        canvas = Image.new("L", (420, 360), 0)
+        d = ImageDraw.Draw(canvas)
+        base = 260
+        d.text((40, base), ch, font=font, fill=255, anchor="ls")
+        bb = canvas.getbbox()
+        crop = canvas.crop(bb)
+        w, h = crop.size
+        if w % 2:
+            pad = Image.new("L", (w + 1, h), 0)
+            pad.paste(crop, (0, 0))
+            crop, w = pad, w + 1
+        rows = quantize(crop, w, h)
+        ws.append(w)
+        hs.append(h)
+        dxs.append(bb[0] - 40)
+        dys.append(bb[1] - (base - DIGIT_H))
+        advs.append(int(round(font.getlength(ch))))
+        offs.append(nib)
+        for r in rows:
+            for b in r:
+                blob.append(b)
+            nib += len(r)
+    offs.append(nib)
+
+    out.append("pub static DG_W: [u16; DG_N] = [" + ", ".join(str(v) for v in ws) + "];")
+    out.append("pub static DG_HH: [u16; DG_N] = [" + ", ".join(str(v) for v in hs) + "];")
+    out.append("pub static DG_DX: [i16; DG_N] = [" + ", ".join(str(v) for v in dxs) + "];")
+    out.append("pub static DG_DY: [i16; DG_N] = [" + ", ".join(str(v) for v in dys) + "];")
+    out.append("pub static DG_ADV: [u16; DG_N] = [" + ", ".join(str(v) for v in advs) + "];")
+    out.append("pub static DG_OFF: [u32; DG_N + 1] = [" + ", ".join(str(v) for v in offs) + "];")
+    out.append(f"pub static DG_DATA: [u8; {len(blob)}] = [")
+    for i in range(0, len(blob), 32):
+        out.append("    " + " ".join(f"0x{b:02x}," for b in blob[i:i + 32]))
+    out.append("];")
+    (ROOT / "kernel/src/digits.rs").write_text("\n".join(out) + "\n", encoding="utf-8")
+    print(f"[genfont] digits.rs: {len(DIGIT_CHARS)} 字形, {len(blob)} bytes")
+
+
 def main():
     term_path = pick(TERM_FONT)
     # 13px 时 JetBrains Mono 的双层 g 在 8x16 里糊成一个 9；降到 12px 让
@@ -280,6 +352,7 @@ def main():
     ui.append("pub static UI_L: [u8; 95] = [" + ", ".join(str(v) for v in lu) + "];")
     ui.append("pub static UI_ADV: [u8; 95] = [" + ", ".join(str(v) for v in au) + "];")
     (ROOT / "kernel/src/font_ui.rs").write_text("\n".join(ui) + "\n", encoding="utf-8")
+    gen_digits()
 
 
 

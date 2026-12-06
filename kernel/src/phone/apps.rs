@@ -752,7 +752,7 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.1.3 · 星芒", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.1.4 · 星芒", 16, TEXT3);
 
     let rows: [(&str, &str); 6] = [
         ("内核", "aster-kernel 0.1.0"),
@@ -888,9 +888,11 @@ fn app_touch(dy: i32) {
     let xs = paint::num_str(&mut b, mx.max(0) as u64, 1);
     let mut c = [0u8; 20];
     let ys = paint::num_str(&mut c, my.max(0) as u64, 1);
-    text_r(W - 36, dy + 820, xs, 32, ACCENT);
-    text_r(W - 36 - text_w(xs, 18) - 10, dy + 820, ",", 32, TEXT3);
-    text_r(W - 36 - text_w(xs, 18) - 10 - text_w(ys, 18), dy + 820, ys, 32, ACCENT);
+    // 读作 "x, y"：右端对齐，最右是 y，往左依次是逗号和 x。
+    // 之前把 x 画在右边，屏幕上就成了 "y, x"，看着像坐标越界。
+    text_r(W - 36, dy + 820, ys, 32, ACCENT);
+    text_r(W - 36 - text_w(ys, 18) - 10, dy + 820, ",", 32, TEXT3);
+    text_r(W - 36 - text_w(ys, 18) - 10 - text_w(xs, 18), dy + 820, xs, 32, ACCENT);
     text(36, dy + 870, "输入事件", 16, TEXT3);
     let mut d = [0u8; 12];
     let es = paint::num_str(&mut d, ev as u64, 1);

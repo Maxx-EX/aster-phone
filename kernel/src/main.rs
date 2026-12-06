@@ -21,6 +21,7 @@ mod fb;
 mod frame;
 mod font;
 mod font_ui;
+mod digits;
 mod icons;
 mod gic;
 mod input;

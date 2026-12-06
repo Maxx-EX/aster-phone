@@ -498,83 +498,93 @@ static mut SW_PCT: i32 = 9;
 pub fn stroke_pct(p: i32) { unsafe { SW_PCT = if p < 4 { 4 } else if p > 14 { 14 } else { p }; } }
 fn sw_pct() -> i32 { unsafe { SW_PCT } }
 
-pub fn digit(c: char, x: i32, y: i32, h: i32, color: u32) -> i32 {
-    let u = h as f32 / 100.0;
-    let sw = (h * sw_pct() / 100).max(2);
-    let px = |v: f32| x + (v * u + 0.5) as i32;
-    let py = |v: f32| y + (v * u + 0.5) as i32;
-    match c {
-        '0' => rrect_stroke(x + (8.0 * u) as i32, y + (6.0 * u) as i32, (46.0 * u) as i32, (88.0 * u) as i32, (23.0 * u) as i32, sw, color),
-        '1' => {
-            line(px(18.0), py(26.0), px(32.0), py(10.0), sw, color);
-            line(px(32.0), py(10.0), px(32.0), py(94.0), sw, color);
+/// 大数字：直接取 Inter Light 的 176px 点阵缩小，不再手绘矢量。
+/// 以前 '3' 的两段圆弧接缝有凹口、'5' 的竖笔接不上碗形，放大到 176px 很显眼。
+fn nib255(bits: &[u8], w: usize, x: usize, y: usize, sh: usize) -> u32 {
+    let stride = (w + 1) / 2;
+    let x = x.min(w.saturating_sub(1));
+    let y = y.min(sh.saturating_sub(1));
+    let idx = y * stride + x / 2;
+    if idx >= bits.len() { return 0; }
+    let b = bits[idx];
+    let v = if x % 2 == 0 { b >> 4 } else { b & 0x0f };
+    (v as u32) * 17
+}
+
+fn draw_digit_scaled(x: i32, y: i32, gi: usize, dw: i32, dh: i32, color: u32) {
+    if dw <= 0 || dh <= 0 { return; }
+    let w = crate::digits::DG_W[gi] as usize;
+    let sh = crate::digits::DG_HH[gi] as usize;
+    let stride = (w + 1) / 2;
+    let off = crate::digits::DG_OFF[gi] as usize;
+    let end = (off + stride * sh).min(crate::digits::DG_DATA.len());
+    if off >= end { return; }
+    let bits = &crate::digits::DG_DATA[off..end];
+    let mut dy = 0;
+    while dy < dh {
+        let sy = (dy as usize * sh * 256) / dh as usize;
+        let sy0 = sy >> 8;
+        let fy = (sy & 0xff) as u32;
+        let mut dx = 0;
+        while dx < dw {
+            let sx = (dx as usize * w * 256) / dw as usize;
+            let sx0 = sx >> 8;
+            let fx = (sx & 0xff) as u32;
+            let a00 = nib255(bits, w, sx0, sy0, sh);
+            let a10 = nib255(bits, w, sx0 + 1, sy0, sh);
+            let a01 = nib255(bits, w, sx0, sy0 + 1, sh);
+            let a11 = nib255(bits, w, sx0 + 1, sy0 + 1, sh);
+            let top = a00 * (256 - fx) + a10 * fx;
+            let bot = a01 * (256 - fx) + a11 * fx;
+            let a = ((top * (256 - fy) + bot * fy) >> 16).min(255);
+            if a > 6 { plot(x + dx, y + dy, color, a); }
+            dx += 1;
         }
-        '2' => {
-            arc(px(31.0), py(33.0), (18.0 * u) as i32, 195, 350, sw, color);
-            line(px(48.0), py(38.0), px(12.0), py(88.0), sw, color);
-            line(px(12.0), py(88.0), px(50.0), py(88.0), sw, color);
-        }
-        '3' => {
-            arc(px(30.0), py(30.0), (19.0 * u) as i32, 200, 460, sw, color);
-            arc(px(30.0), py(70.0), (20.0 * u) as i32, 260, 520, sw, color);
-        }
-        '4' => {
-            line(px(42.0), py(10.0), px(10.0), py(70.0), sw, color);
-            line(px(10.0), py(70.0), px(52.0), py(70.0), sw, color);
-            line(px(42.0), py(10.0), px(42.0), py(94.0), sw, color);
-        }
-        '5' => {
-            line(px(48.0), py(12.0), px(16.0), py(12.0), sw, color);
-            line(px(16.0), py(12.0), px(14.0), py(46.0), sw, color);
-            arc(px(29.0), py(66.0), (18.0 * u) as i32, 250, 470, sw, color);
-        }
-        '6' => {
-            arc(px(31.0), py(70.0), (17.0 * u) as i32, 0, 360, sw, color);
-            line(px(14.0), py(70.0), px(14.0), py(38.0), sw, color);
-            arc(px(31.0), py(38.0), (17.0 * u) as i32, 180, 330, sw, color);
-        }
-        '7' => {
-            line(px(12.0), py(10.0), px(50.0), py(10.0), sw, color);
-            line(px(50.0), py(10.0), px(26.0), py(94.0), sw, color);
-        }
-        '8' => {
-            arc(px(31.0), py(30.0), (16.0 * u) as i32, 0, 360, sw, color);
-            arc(px(31.0), py(71.0), (17.0 * u) as i32, 0, 360, sw, color);
-        }
-        '9' => {
-            arc(px(31.0), py(30.0), (16.0 * u) as i32, 0, 360, sw, color);
-            line(px(47.0), py(30.0), px(47.0), py(58.0), sw, color);
-            arc(px(31.0), py(60.0), (16.0 * u) as i32, 0, 160, sw, color);
-        }
-        ':' => {
-            circle(px(31.0), py(38.0), (h * 5 / 100).max(2), color);
-            circle(px(31.0), py(68.0), (h * 5 / 100).max(2), color);
-        }
-        '.' => { circle(px(31.0), py(88.0), (h * 5 / 100).max(2), color); }
-        ' ' => {}
-        _ => {}
-    }
-    let _ = u;
-    x + match c {
-        ':' => (h * 30 / 100).max(4),
-        ' ' => h * 22 / 100,
-        _ => h * 60 / 100 + h / 16,
+        dy += 1;
     }
 }
 
+/// 数字墨迹占调用方 h 的 88%（与旧矢量版占位一致，调用点不用改）
+const DIGIT_INK_PCT: i32 = 88;
+
+pub fn digit(c: char, x: i32, y: i32, h: i32, color: u32) -> i32 {
+    let gi = match c {
+        '0'..='9' => Some((c as u8 - b'0') as usize),
+        ':' => Some(10),
+        _ => None,
+    };
+    let gi = match gi {
+        Some(v) => v,
+        None => return x + digit_w(c, h),
+    };
+    let ih = (h * DIGIT_INK_PCT / 100).max(4);
+    let top = y + h * 6 / 100;
+    let sc = |v: i32| (v * ih / crate::digits::DG_H as i32).max(1);
+    let dw = sc(crate::digits::DG_W[gi] as i32);
+    let dh = sc(crate::digits::DG_HH[gi] as i32);
+    let pitch = digit_w(c, h);
+    let adv_i = crate::digits::DG_ADV[gi] as i32 * ih / crate::digits::DG_H as i32;
+    // tabular：窄字（1）在自己的推进框里居中，整行才不会左右抖
+    let dx = (pitch - adv_i) / 2 + crate::digits::DG_DX[gi] as i32 * ih / crate::digits::DG_H as i32;
+    let dy = crate::digits::DG_DY[gi] as i32 * ih / crate::digits::DG_H as i32;
+    draw_digit_scaled(x + dx, top + dy, gi, dw, dh, color);
+    x + pitch
+}
+
 pub fn digit_w(c: char, h: i32) -> i32 {
-    match c {
-        ':' => (h * 30 / 100).max(4),
-        ' ' => h * 22 / 100,
-        _ => h * 60 / 100 + h / 16,
-    }
+    let ih = (h * DIGIT_INK_PCT / 100).max(4);
+    let adv = match c {
+        ':' => 67,
+        ' ' => return h * 22 / 100,
+        _ => 150, // tabular 推进：0-9 统一取最宽
+    };
+    (adv * ih / crate::digits::DG_H as i32).max(2)
 }
 
 pub fn digit_str(s: &str, x: i32, y: i32, h: i32, color: u32) -> i32 {
     let mut cx = x;
     for c in s.chars() {
         cx = digit(c, cx, y, h, color);
-        cx += h / 14;
     }
     cx
 }

@@ -43,6 +43,7 @@ CJK_FONT_BIG = [
     ("/usr/share/fonts/opentype/noto/NotoSansCJK-DemiLight.ttc", 2),
 ]
 CJK_FONT = [
+    ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),
     ("/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc", 2),
     ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 0),
 ]
@@ -121,6 +122,31 @@ def render_cjk(ch, font, w, h):
     return quantize(out, w, h)
 
 
+
+def tier_metrics(rows_list, w, pad):
+    """从点阵反推 (左偏移, 推进宽度)。
+
+    - 推进 = 墨迹宽 + pad，Inter 本身带侧边距，pad 取 1~2 才不松散；
+    - 数字 0-9 强制 tabular：统一推进取最宽者，并把窄字（1）在字框内重新居中，
+      否则 176px 时钟跳分钟时整行会左右抖。
+    """
+    ls, advs = [], []
+    for rows in rows_list:
+        l, r = ink_lr(rows, w)
+        if r < l:
+            ls.append(0)
+            advs.append(w // 2)
+            continue
+        ls.append(l)
+        advs.append(max(3, r - l + pad))
+    dig = list(range(48 - 32, 58 - 32))
+    target = max(advs[i] for i in dig)
+    for i in dig:
+        ink = advs[i] - pad
+        ls[i] = max(0, ls[i] - (target - ink) // 2)
+        advs[i] = target
+    return ls, advs
+
 def ink_lr(rows, w):
     """墨迹左右边界（4bit 点阵，每行 w/2 字节）"""
     l, r = w, -1
@@ -159,7 +185,7 @@ def main():
 
     out = []
     out.append("// 由 tools/genfont.py 生成，勿手改。")
-    out.append("// ASCII: Liberation Sans；汉字: Noto Sans CJK SC（16px Regular / 24-32px Light）。")
+    out.append("// ASCII: Inter（13/20/26px，tabular 数字）；汉字: Noto Sans CJK SC（16px Medium / 24-32px Light）。")
     out.append(f"pub const ASCII_W: usize = {ASCII_W};")
     out.append(f"pub const ASCII_H: usize = {ASCII_H};")
     out.append(f"pub const CJK_W: usize = {CJK_PX};")
@@ -205,16 +231,15 @@ def main():
     out.append(f"pub const ASCII24_H: usize = {UI_H24};")
     out.append("pub static ASCII24: [[u8; 192]; 95] = [")
     b24 = UI_H24 - 4
-    l24, a24 = [], []
+    rows24 = []
     for code in range(32, 127):
         ch = chr(code)
         rows = render(ch, ui_font24, UI_W24, UI_H24, b24)
+        rows24.append(rows)
         flat = " ".join(f"0x{b:02x}," for r in rows for b in r)
         out.append(f"    [{flat}], // '{ch}'" if code != 32 else f"    [{flat}], // space")
-        l, r = ink_lr(rows, UI_W24)
-        l24.append(l)
-        a24.append(max(3, r - l + 2) if r >= l else UI_W24 // 2)
     out.append("];")
+    l24, a24 = tier_metrics(rows24, UI_W24, 1)
     # 墨迹度量：左偏移 + 推进宽度，用于比例字宽排版
     out.append("pub static ASCII24_L: [u8; 95] = [" + ", ".join(str(v) for v in l24) + "];")
     out.append("pub static ASCII24_ADV: [u8; 95] = [" + ", ".join(str(v) for v in a24) + "];")
@@ -223,37 +248,35 @@ def main():
     out.append(f"pub const ASCII32_H: usize = {UI_H32};")
     out.append("pub static ASCII32: [[u8; 320]; 95] = [")
     b32 = UI_H32 - 6
-    l32, a32 = [], []
+    rows32 = []
     for code in range(32, 127):
         ch = chr(code)
         rows = render(ch, ui_font32, UI_W32, UI_H32, b32)
+        rows32.append(rows)
         flat = " ".join(f"0x{b:02x}," for r in rows for b in r)
         out.append(f"    [{flat}], // '{ch}'" if code != 32 else f"    [{flat}], // space")
-        l, r = ink_lr(rows, UI_W32)
-        l32.append(l)
-        a32.append(max(4, r - l + 2) if r >= l else UI_W32 // 2)
     out.append("];")
+    l32, a32 = tier_metrics(rows32, UI_W32, 1)
     out.append("pub static ASCII32_L: [u8; 95] = [" + ", ".join(str(v) for v in l32) + "];")
     out.append("pub static ASCII32_ADV: [u8; 95] = [" + ", ".join(str(v) for v in a32) + "];")
     (ROOT / "kernel/src/font.rs").write_text("\n".join(out) + "\n", encoding="utf-8")
 
     ui = []
     ui.append("// 由 tools/genfont.py 生成，勿手改。")
-    ui.append("// 界面 ASCII：Inter 13px，10x16 灰度，每字符 80 字节。汉字取 font.rs 的 16x16。")
+    ui.append("// 界面 ASCII：Inter 13px，10x16 灰度，每字符 80 字节；推进=墨迹宽（Inter 侧边距已在字形里）。汉字取 font.rs 的 16x16。")
     ui.append(f"pub const UI_W: usize = {UI_W};")
     ui.append(f"pub const UI_H: usize = {UI_H};")
     ui.append("pub static UI_ASCII: [[u8; 80]; 95] = [")
     ub = min(UI_H - 3, max(ui_ascent, 12))
-    lu, au = [], []
+    rowsu = []
     for code in range(32, 127):
         ch = chr(code)
         rows = render(ch, ui_font, UI_W, UI_H, ub)
+        rowsu.append(rows)
         flat = " ".join(f"0x{b:02x}," for r in rows for b in r)
         ui.append(f"    [{flat}], // '{ch}'" if code != 32 else f"    [{flat}], // space")
-        l, r = ink_lr(rows, UI_W)
-        lu.append(l)
-        au.append(max(2, r - l + 2) if r >= l else UI_W // 2)
     ui.append("];")
+    lu, au = tier_metrics(rowsu, UI_W, 0)  # Inter 自带侧边距，再加 2px 就成了字距过宽
     ui.append("pub static UI_L: [u8; 95] = [" + ", ".join(str(v) for v in lu) + "];")
     ui.append("pub static UI_ADV: [u8; 95] = [" + ", ".join(str(v) for v in au) + "];")
     (ROOT / "kernel/src/font_ui.rs").write_text("\n".join(ui) + "\n", encoding="utf-8")

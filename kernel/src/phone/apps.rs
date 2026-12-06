@@ -752,7 +752,7 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.1.2 · 星芒", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.1.3 · 星芒", 16, TEXT3);
 
     let rows: [(&str, &str); 6] = [
         ("内核", "aster-kernel 0.1.0"),

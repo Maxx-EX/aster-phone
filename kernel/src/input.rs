@@ -101,9 +101,12 @@ fn device_name(dev: &Device) -> [u8; 16] {
 }
 
 /// 读 virtio-input 的能力位图（VIRTIO_INPUT_CFG_EV_BITS）
-/// select=1(EV_BITS)、subsel=事件类型，返回该类型支持的事件码位图。
+/// select=0x11(EV_BITS)、subsel=事件类型（EV_ABS=3 / EV_REL=2 / EV_KEY=1），
+/// 返回该类型支持的事件码位图。注意 select 的取值不是 1~7 的顺序号：
+/// 0x01 ID_NAME、0x02 ID_SERIAL、0x03 ID_DEVIDS、0x10 PROP_BITS、0x11 EV_BITS、0x12 ABS_INFO。
+/// 以前这里写成 5，QEMU 对未知 select 回 size=0，于是位图恒为 0，日志才会打出 abs=0x0 rel=0x0。
 fn ev_bits(dev: &Device, ev: u8) -> u32 {
-    const CFG_EV_BITS: u8 = 5; // VIRTIO_INPUT_CFG_EV_BITS（1 是 ID_NAME，以前写错读到 0）
+    const CFG_EV_BITS: u8 = 0x11; // VIRTIO_INPUT_CFG_EV_BITS
     dev.write_config_u8(0, CFG_EV_BITS);
     dev.write_config_u8(1, ev);
     let size = dev.read_config_u8(2) as usize;

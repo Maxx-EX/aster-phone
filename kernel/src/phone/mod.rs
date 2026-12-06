@@ -313,7 +313,9 @@ fn handle_touch(now: u64) {
                 } else if SCREEN == SCR_HOME && SHADE > 0 {
                     REGION = 5;
                     SHADE0 = SHADE;
-                } else if SCREEN == SCR_HOME && y < 74 && SHADE == 0 {
+                } else if SCREEN == SCR_HOME && y < ui::PULL_ZONE && SHADE == 0 {
+                    // 下拉热区覆盖整块顶部留白（0..330），不再只有 74px 状态栏，
+                    // 否则鼠标/手指从状态栏下沿往下拉会落在热区外，表现为"划不动"。
                     REGION = 1;
                 } else if SCREEN == SCR_APP && x < 30 {
                     REGION = 3;
@@ -332,7 +334,7 @@ fn handle_touch(now: u64) {
                 let dy = TY - Y0;
                 let dt = now.saturating_sub(T0);
                 if REGION == 1 {
-                    SHADE = if dy > 240 { ui::SHADE_MAX } else { 0 };
+                    SHADE = if dy > 180 { ui::SHADE_MAX } else { 0 };
                 } else if REGION == 5 {
                     if !MOVED && dt < 600 {
                         shade_toggle(X0, Y0);

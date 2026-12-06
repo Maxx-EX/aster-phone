@@ -75,10 +75,10 @@
 
 | 文件 | 说明 |
 |---|---|
-| `aster-os-1.1.1.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
-| `aster-os-1.1.1-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.1.elf` 可验证"引导器读盘 → 验签 → 启动" |
-| `aster-boot-1.1.1.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
-| `aster-boot-disk-1.1.1.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
+| `aster-os-1.1.2.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
+| `aster-os-1.1.2-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.2.elf` 可验证"引导器读盘 → 验签 → 启动" |
+| `aster-boot-1.1.2.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
+| `aster-boot-disk-1.1.2.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
 
 ```bash
 sh tools/mkrelease-phone.sh 1.1.1     # 重新打包 ISO + IMG
@@ -112,13 +112,24 @@ QEMU 6.2 的 HMP 没有 `input-send-event`，触摸必须走 QMP：`tools/phone-
 `shot / tap / drag / key / text`；`tools/phone-demo.py` 是演示视频的录制脚本（动作后静默 0.5s 再截帧，
 否则 screendump 抢 vCPU 会丢手势）。
 
+## 输入与手势（1.1.2 修正）
+
+两个曾经让人误判"触摸坏了"的点，都已修：
+
+| 现象 | 真实原因 | 处理 |
+|---|---|---|
+| 日志 `abs=0x0`，怀疑平板不支持绝对坐标 | `virtio-input` 的 select 不是顺序号，`EV_BITS` 是 **0x11** 不是 5；未知 select 回 `size=0`，位图恒 0 | 改 `0x11`，同一设备读出 `abs=0x3`（ABS_X\|ABS_Y）、`rel=0x100`（滚轮） |
+| 桌面下拉打不开控制中心，像"划不动" | 热区判定 `y < 74`，只有状态栏一条；从下沿起手会掉出热区被当成点按 | 热区放到 `PULL_ZONE=330`（到图标网格为止），触发阈值 240→180 |
+
+事件分发本身不看能力位图：`mouse_event` 直接处理 `EV_ABS`/`EV_REL`/`EV_KEY`，所以位图错误只影响日志，不影响触摸。判断指针设备靠 `EV_ABS|EV_REL` 位图，读不到时退回设备名匹配（`Tabl`/`Mous`），这条兜底一直有效。
+
 ## 在 Termux / 手机上跑（VNC）
 
 Termux 里不需要 ISO，也不需要 root 挂载：直接下内核 ELF 就行。
 
 ```bash
 pkg install qemu-system-aarch64-headless
-# 从 Release 下 aster-boot-1.1.1.elf 到当前目录
+# 从 Release 下 aster-boot-1.1.2.elf 到当前目录
 sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /path/to/elf
 # 手机装任意 VNC 客户端，连 127.0.0.1:5901
 ```
@@ -129,7 +140,7 @@ sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /pat
 从数据盘启动（引导器读 `kernel.0..n` → L1/L2/L3 验签 → 跳 EL1）：
 
 ```bash
-sh tools/termux-phone.sh --disk aster-os-1.1.1-virt.img
+sh tools/termux-phone.sh --disk aster-os-1.1.2-virt.img
 ```
 
 **两个常踩的坑**（黑屏、只显示 `Guest has not initialized the display (yet)` 基本都是这两条）：
@@ -137,8 +148,8 @@ sh tools/termux-phone.sh --disk aster-os-1.1.1-virt.img
 | 现象 | 原因 | 正确做法 |
 |---|---|---|
 | 屏幕一直 `Guest has not initialized the display` | 用了 `-device virtio-gpu-pci` | Aster 驱动的是 **virtio-mmio**，必须 `-device virtio-gpu-device` |
-| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.1.elf` |
-| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.1.elf` |
+| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.2.elf` |
+| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.2.elf` |
 | 有画面但没触摸 | 漏了 `-device virtio-tablet-device` | 触摸走 tablet 绝对坐标 |
 
 ## 结构

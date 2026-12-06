@@ -11,8 +11,9 @@ PORT=${PORT:-5901}
 MEM=${MEM:-512M}
 SMP=${SMP:-1}
 LOG=${LOG:-$HERE/aster-img.log}
-IMG=${IMG:-$HERE/aster-os-1.1.1-virt.img}
-ELF=${ELF:-$HERE/aster-boot-disk-1.1.1.elf}
+# 自动挑最新的盘与盘引导器，避免版本对不上导致 L2/L3 FAIL
+IMG=${IMG:-$(ls -1 "$HERE"/aster-os-*-virt.img 2>/dev/null | sort -V | tail -1)}
+ELF=${ELF:-$(ls -1 "$HERE"/aster-boot-disk-*.elf 2>/dev/null | sort -V | tail -1)}
 
 [ -f "$IMG" ] || { echo "缺少数据盘：$IMG"; exit 1; }
 [ -f "$ELF" ] || { echo "缺少盘引导器：$ELF"; exit 1; }

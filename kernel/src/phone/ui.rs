@@ -16,6 +16,8 @@ use crate::rtc;
 
 pub const STATUS_H: i32 = 62;
 pub const SHADE_MAX: i32 = 900;
+/// 下拉手势的起始热区高度：覆盖状态栏 + 时钟下的整块留白，和桌面图标网格（GRID_Y0=330）相接。
+pub const PULL_ZONE: i32 = 330;
 
 // ---------------- 时间与日期 ----------------
 

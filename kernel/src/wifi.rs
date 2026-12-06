@@ -222,6 +222,37 @@ fn load_demo() {
 }
 
 /// 扫描入口。真实硬件驱动未完成时返回 0；`wifi demo` 只用于界面验收。
+
+// ---- 给"网络"应用用的只读视图（不改状态） ----
+
+pub fn ap_count() -> usize { unsafe { AP_N } }
+
+pub fn ap_name(i: usize) -> &'static str {
+    unsafe { if i < AP_N { APS[i].ssid() } else { "?" } }
+}
+
+pub fn ap_rssi(i: usize) -> i32 {
+    unsafe { if i < AP_N { APS[i].rssi as i32 } else { -100 } }
+}
+
+pub fn ap_sec_text(i: usize) -> &'static str {
+    unsafe { if i < AP_N { APS[i].sec.label() } else { "?" } }
+}
+
+pub fn msg_text() -> &'static str {
+    unsafe { core::str::from_utf8(&MSG[..MSG_LEN]).unwrap_or("") }
+}
+
+pub fn link_ssid() -> &'static str {
+    unsafe {
+        if STATE == State::Connected && SEL >= 0 && (SEL as usize) < AP_N {
+            APS[SEL as usize].ssid()
+        } else {
+            "—"
+        }
+    }
+}
+
 pub fn scan_aps() -> usize {
     clear_aps();
     unsafe {

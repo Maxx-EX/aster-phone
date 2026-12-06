@@ -13,10 +13,11 @@ import pycdlib
 
 def iso_path(rel: str, is_file: bool) -> str:
     # ISO9660 基础字符集比 Rock Ridge/Joliet 严格；原始文件名通过 rr_name/joliet_path 保留。
-    safe = re.sub(r"[^A-Z0-9_]", "_", rel.upper())
+    # 逐段处理，保留目录层级（早期版本把 boot/xxx 拍平成根目录下的 BOOT_XXX）。
+    parts = [re.sub(r"[^A-Z0-9_.]", "_", p.upper()) for p in rel.split("/") if p]
     if is_file:
-        safe += ";1"
-    return "/" + safe
+        parts[-1] += ";1"
+    return "/" + "/".join(parts)
 
 
 def main() -> int:

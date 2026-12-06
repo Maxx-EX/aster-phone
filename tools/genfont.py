@@ -17,6 +17,11 @@ from PIL import Image, ImageDraw, ImageFont
 ASCII_W, ASCII_H = 8, 16
 UI_W, UI_H = 10, 16
 CJK_PX = 16
+# 大字号：32px 原生渲染，避免 16px 放大两倍后的台阶
+UI_W32, UI_H32 = 20, 32
+CJK_PX32 = 32
+UI_W24, UI_H24 = 16, 24
+CJK_PX24 = 24
 
 # DejaVu Sans Mono 的 p/g/y 在 8x16 里降部清楚；JetBrains Mono 的
 # 双层 g 会被糊成一个 9，所以默认换掉，仍留作回退。
@@ -28,7 +33,14 @@ TERM_FONT = [
 ]
 UI_FONT = [
     "/home/user/fonts/Inter.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+]
+# 大字号用细一档：标题/大时钟要修长，正文（16px）仍用 Regular 保证可读
+CJK_FONT_BIG = [
+    ("/usr/share/fonts/opentype/noto/NotoSansCJK-Light.ttc", 2),
+    ("/usr/share/fonts/opentype/noto/NotoSansCJK-DemiLight.ttc", 2),
 ]
 CJK_FONT = [
     ("/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc", 2),
@@ -109,6 +121,23 @@ def render_cjk(ch, font, w, h):
     return quantize(out, w, h)
 
 
+def ink_lr(rows, w):
+    """墨迹左右边界（4bit 点阵，每行 w/2 字节）"""
+    l, r = w, -1
+    for row in rows:
+        for x in range(w):
+            b = row[x // 2]
+            v = (b >> 4) if x % 2 == 0 else (b & 0x0f)
+            if v:
+                if x < l:
+                    l = x
+                if x > r:
+                    r = x
+    if r < 0:
+        return (0, 0)
+    return (l, r)
+
+
 def main():
     term_path = pick(TERM_FONT)
     # 13px 时 JetBrains Mono 的双层 g 在 8x16 里糊成一个 9；降到 12px 让
@@ -122,10 +151,15 @@ def main():
 
     cjk_path, cjk_idx = pick(CJK_FONT)
     cjk_font = ImageFont.truetype(cjk_path, CJK_PX, index=cjk_idx)
+    big_path, big_idx = pick(CJK_FONT_BIG)
+    cjk_font32 = ImageFont.truetype(big_path, CJK_PX32, index=big_idx)
+    ui_font32 = ImageFont.truetype(ui_path, 26)
+    cjk_font24 = ImageFont.truetype(big_path, CJK_PX24, index=big_idx)
+    ui_font24 = ImageFont.truetype(ui_path, 20)
 
     out = []
     out.append("// 由 tools/genfont.py 生成，勿手改。")
-    out.append("// ASCII: JetBrains Mono 8x16 灰度；汉字: Noto Sans CJK SC Medium 16x16 灰度。")
+    out.append("// ASCII: Liberation Sans；汉字: Noto Sans CJK SC（16px Regular / 24-32px Light）。")
     out.append(f"pub const ASCII_W: usize = {ASCII_W};")
     out.append(f"pub const ASCII_H: usize = {ASCII_H};")
     out.append(f"pub const CJK_W: usize = {CJK_PX};")
@@ -149,6 +183,58 @@ def main():
         flat = [b for r in rows for b in r]
         out.append("    [" + " ".join(f"0x{b:02x}," for b in flat) + f"], // '{c}'")
     out.append("];")
+    # 32px 汉字
+    out.append(f"pub const CJK_W32: usize = {CJK_PX32};")
+    out.append(f"pub const CJK_H32: usize = {CJK_PX32};")
+    out.append(f"pub static CJK_BITS32: [[u8; 512]; {len(cjk)}] = [")
+    for c in cjk:
+        rows = render_cjk(c, cjk_font32, CJK_PX32, CJK_PX32)
+        flat = [b for r in rows for b in r]
+        out.append("    [" + " ".join(f"0x{b:02x}," for b in flat) + f"], // '{c}'")
+    out.append("];")
+    # 24px 汉字与 ASCII
+    out.append(f"pub const CJK_W24: usize = {CJK_PX24};")
+    out.append(f"pub const CJK_H24: usize = {CJK_PX24};")
+    out.append(f"pub static CJK_BITS24: [[u8; 288]; {len(cjk)}] = [")
+    for c in cjk:
+        rows = render_cjk(c, cjk_font24, CJK_PX24, CJK_PX24)
+        flat = [b for r in rows for b in r]
+        out.append("    [" + " ".join(f"0x{b:02x}," for b in flat) + f"], // '{c}'")
+    out.append("];")
+    out.append(f"pub const ASCII24_W: usize = {UI_W24};")
+    out.append(f"pub const ASCII24_H: usize = {UI_H24};")
+    out.append("pub static ASCII24: [[u8; 192]; 95] = [")
+    b24 = UI_H24 - 4
+    l24, a24 = [], []
+    for code in range(32, 127):
+        ch = chr(code)
+        rows = render(ch, ui_font24, UI_W24, UI_H24, b24)
+        flat = " ".join(f"0x{b:02x}," for r in rows for b in r)
+        out.append(f"    [{flat}], // '{ch}'" if code != 32 else f"    [{flat}], // space")
+        l, r = ink_lr(rows, UI_W24)
+        l24.append(l)
+        a24.append(max(3, r - l + 2) if r >= l else UI_W24 // 2)
+    out.append("];")
+    # 墨迹度量：左偏移 + 推进宽度，用于比例字宽排版
+    out.append("pub static ASCII24_L: [u8; 95] = [" + ", ".join(str(v) for v in l24) + "];")
+    out.append("pub static ASCII24_ADV: [u8; 95] = [" + ", ".join(str(v) for v in a24) + "];")
+    # 32px ASCII（20x32 格子）
+    out.append(f"pub const ASCII32_W: usize = {UI_W32};")
+    out.append(f"pub const ASCII32_H: usize = {UI_H32};")
+    out.append("pub static ASCII32: [[u8; 320]; 95] = [")
+    b32 = UI_H32 - 6
+    l32, a32 = [], []
+    for code in range(32, 127):
+        ch = chr(code)
+        rows = render(ch, ui_font32, UI_W32, UI_H32, b32)
+        flat = " ".join(f"0x{b:02x}," for r in rows for b in r)
+        out.append(f"    [{flat}], // '{ch}'" if code != 32 else f"    [{flat}], // space")
+        l, r = ink_lr(rows, UI_W32)
+        l32.append(l)
+        a32.append(max(4, r - l + 2) if r >= l else UI_W32 // 2)
+    out.append("];")
+    out.append("pub static ASCII32_L: [u8; 95] = [" + ", ".join(str(v) for v in l32) + "];")
+    out.append("pub static ASCII32_ADV: [u8; 95] = [" + ", ".join(str(v) for v in a32) + "];")
     (ROOT / "kernel/src/font.rs").write_text("\n".join(out) + "\n", encoding="utf-8")
 
     ui = []
@@ -158,12 +244,18 @@ def main():
     ui.append(f"pub const UI_H: usize = {UI_H};")
     ui.append("pub static UI_ASCII: [[u8; 80]; 95] = [")
     ub = min(UI_H - 3, max(ui_ascent, 12))
+    lu, au = [], []
     for code in range(32, 127):
         ch = chr(code)
         rows = render(ch, ui_font, UI_W, UI_H, ub)
         flat = " ".join(f"0x{b:02x}," for r in rows for b in r)
         ui.append(f"    [{flat}], // '{ch}'" if code != 32 else f"    [{flat}], // space")
+        l, r = ink_lr(rows, UI_W)
+        lu.append(l)
+        au.append(max(2, r - l + 2) if r >= l else UI_W // 2)
     ui.append("];")
+    ui.append("pub static UI_L: [u8; 95] = [" + ", ".join(str(v) for v in lu) + "];")
+    ui.append("pub static UI_ADV: [u8; 95] = [" + ", ".join(str(v) for v in au) + "];")
     (ROOT / "kernel/src/font_ui.rs").write_text("\n".join(ui) + "\n", encoding="utf-8")
 
 

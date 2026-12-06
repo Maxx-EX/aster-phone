@@ -18,7 +18,9 @@
 #include "blk.h"
 #include "afsro.h"
 
-static struct aster_bootinfo g_bootinfo;
+/* 放在固定段里（0x40060000）：内核镜像拷到 0x40200000 之后会把
+ * 引导器原本的 .data/.bss 整片盖掉，bootinfo 必须躲出那片区域。 */
+static struct aster_bootinfo g_bootinfo __attribute__((section(".bootinfo"), used));
 
 /* AsterFS v0 一个文件最多 10 个直接块 = 40 KiB，所以内核在盘上是一串
  * kernel.0 / kernel.1 ... —— 按序号顺序读到不存在为止，拼到内核载入地址。 */
@@ -95,7 +97,8 @@ static uint32_t disk_kernel_total(void)
 {
     if (!afsro_ready()) return 0;
     uint32_t total = 0;
-    for (int i = 0; i < 32; i++) {
+    /* 1.98MB 的镜像按 40KiB 切段要 49 段，原来只循环 32 段（1.25MiB）会被截断 */
+    for (int i = 0; i < 99; i++) {
         char nm[16];
         const char *base = "kernel.";
         int k;
@@ -251,10 +254,15 @@ void boot_main(uint64_t dtb)
 
     if (g_bootinfo.payload_base != ASTER_KERNEL_ADDR) {
         uart_puts("[BOOT] 载入内核 ...\n");
+        /* bootinfo 就在引导器 .bss（0x4021d000 一带），正好躺在内核镜像的
+         * 落地区间里。镜像超过 ~1.8 MiB 时，拷完内核就把 bootinfo 自己盖了，
+         * 内核读到 magic 不对直接停机。所以拷之前留一份，拷完再写回来。 */
+        struct aster_bootinfo keep = g_bootinfo;
         if (image_load_to(ASTER_KERNEL_ADDR, src, len) != 0) {
             uart_puts("[BOOT] 载入失败，停在此处。\n");
             for (;;) __asm__ volatile("wfe");
         }
+        g_bootinfo = keep;
     }
 
     g_bootinfo.payload_base = ASTER_KERNEL_ADDR;

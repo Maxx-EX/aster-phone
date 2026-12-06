@@ -1,0 +1,707 @@
+// Aster Phone — 新系统页：安卓容器 / 商店 / 网络 / 权限 / 更新
+//
+// 这五个页面共用一套"卡片 + 开关 + 药丸按钮"的构件，风格与设置页一致：
+// 玻璃卡（glass::glass + edge）、24px 主字、16px 说明字、只有一个强调色。
+#![allow(static_mut_refs)]
+
+use super::icons;
+use super::paint::{self, text, text_c, text_r, text_w, H, W};
+use super::theme::{ACCENT, GREEN, PINK, TEXT, TEXT2, TEXT3};
+use crate::{pkgidx, update};
+
+// ---------------- 通用构件 ----------------
+
+pub fn card(x: i32, y: i32, w: i32, h: i32, r: i32) {
+    super::glass::glass(x, y, w, h, r, 150);
+    super::glass::edge(x, y, w, h, r, 22);
+}
+
+pub fn pill(x: i32, y: i32, w: i32, h: i32, label: &str, active: bool) {
+    if active {
+        paint::rrect(x, y, w, h, h / 2, paint::mix(0x111B2B, ACCENT, 58));
+        paint::rrect_stroke(x, y, w, h, h / 2, 1, paint::mix(0x111B2B, ACCENT, 120));
+    } else {
+        paint::rrect(x, y, w, h, h / 2, 0x171F2A);
+    }
+    text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, if active { TEXT } else { TEXT2 });
+}
+
+pub fn btn(x: i32, y: i32, w: i32, h: i32, label: &str, primary: bool) {
+    if primary {
+        paint::rrect(x, y, w, h, h / 2, paint::mix(0x0E1826, ACCENT, 82));
+        text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, 0x070C14);
+    } else {
+        paint::rrect(x, y, w, h, h / 2, 0x1B2330);
+        paint::rrect_stroke(x, y, w, h, h / 2, 1, 0x2C3848);
+        text_c(x + w / 2, y + (h - 24) / 2 - 2, label, 24, TEXT);
+    }
+}
+
+pub fn switch(x: i32, y: i32, on: bool) {
+    paint::rrect(x, y, 78, 42, 21, if on { paint::mix(0x10202E, GREEN, 148) } else { 0x2A3342 });
+    paint::circle(x + if on { 57 } else { 21 }, y + 21, 15, 0xF2F6FF);
+}
+
+fn kv(x: i32, y: i32, k: &str, v: &str) {
+    text(x, y, k, 16, TEXT3);
+    text(x, y + 26, v, 24, TEXT);
+}
+
+fn hline(x: i32, y: i32, w: i32) {
+    paint::rect_a(x, y, w, 1, 0xFFFFFF, 14);
+}
+
+fn num(buf: &mut [u8; 24], v: u64) -> &str {
+    paint::num_str(buf, v, 0)
+}
+
+// ---------------- 7 安卓容器 ----------------
+
+static mut APK_NOTE: &str = "点击启动，画布用 320x200 逻辑分辨率放大显示";
+
+pub fn app_apk(dy: i32) {
+    let y = dy + 124;
+    let running = crate::shell::apk_running();
+    card(24, y, W - 48, 250, 34);
+    icons::draw(icons::APK, 44, y + 30, 56, ACCENT);
+    text(116, y + 28, "APK 容器", 16, TEXT3);
+    text(116, y + 52, if running { "运行中 · demo3.apk" } else { "就绪 · demo3.apk" }, 24, TEXT);
+    hline(48, y + 104, W - 96);
+    text(48, y + 120, "DEX 解释器直接执行 APK 里的 classes.dex", 16, TEXT2);
+    text(48, y + 148, "画布指令 → 帧缓冲，触摸事件 → onTouch()", 16, TEXT2);
+    text(48, y + 176, "能力边界：只支持 AOSP 子集，跑不动真实商业 App", 16, TEXT3);
+
+    // 真实数据：包体大小 / 压缩条目 / 已跑帧数
+    let y2 = y + 268;
+    card(24, y2, W - 48, 150, 30);
+    let colw = (W - 48) / 3;
+    let mut bufa = [0u8; 24];
+    let mut bufb = [0u8; 24];
+    let mut bufc = [0u8; 24];
+    let sa = num(&mut bufa, crate::shell::apk_demo_size() as u64);
+    let sb = num(&mut bufb, crate::shell::apk_demo_entries() as u64);
+    let sc = num(&mut bufc, crate::shell::apk_frame_count());
+    text_c(24 + colw / 2, y2 + 24, "包体", 16, TEXT3);
+    text_c(24 + colw + colw / 2, y2 + 24, "ZIP 条目", 16, TEXT3);
+    text_c(24 + colw * 2 + colw / 2, y2 + 24, "已渲染帧", 16, TEXT3);
+    text_c(24 + colw / 2, y2 + 56, sa, 32, TEXT);
+    text_c(24 + colw + colw / 2, y2 + 56, sb, 32, TEXT);
+    text_c(24 + colw * 2 + colw / 2, y2 + 56, sc, 32, TEXT);
+    text_c(24 + colw / 2, y2 + 104, "字节", 16, TEXT3);
+    text_c(24 + colw + colw / 2, y2 + 104, "stored+deflate", 16, TEXT3);
+    text_c(24 + colw * 2 + colw / 2, y2 + 104, "frame()", 16, TEXT3);
+
+    let by = y2 + 176;
+    btn(24, by, (W - 64) / 2, 76, if running { "重新启动" } else { "启动 APK" }, true);
+    btn(24 + (W - 64) / 2 + 16, by, (W - 64) / 2, 76, "停止", false);
+
+    text_c(W / 2, by + 104, unsafe { APK_NOTE }, 16, TEXT3);
+    text_c(W / 2, by + 132, "画面居中显示；点画布区域即向 APK 投触摸", 16, TEXT3);
+
+    // 画布（若在运行）由 apkcanvas 直接叠到帧缓冲
+    crate::apkcanvas::draw_if_active();
+}
+
+pub fn apk_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let y0 = dy + 124;
+    let by = y0 + 268 + 176;
+    if y >= by && y < by + 76 {
+        if x < W / 2 {
+            match crate::shell::apk_launch() {
+                Ok(true) => unsafe { APK_NOTE = "已启动：画布上的方块由 APK 的 frame() 每帧计算" },
+                Ok(false) => unsafe { APK_NOTE = "已启动（未找到 Activity，跑默认界面）" },
+                Err(e) => unsafe { APK_NOTE = e },
+            }
+        } else {
+            crate::shell::apk_stop();
+            unsafe { APK_NOTE = "已停止，画布已释放" };
+        }
+        return 6;
+    }
+    // 画布区域：把屏幕点换算成画布坐标
+    if crate::apkcanvas::active() {
+        if crate::apkcanvas::screen_to_canvas(x, y).is_some() {
+            crate::apkcanvas::push_touch(x, y, true);
+            crate::apkcanvas::push_touch(x, y, false);
+        }
+    }
+    6
+}
+
+// ---------------- 8 商店 / 安装器 ----------------
+
+static mut ST_TAB: i32 = 0;
+static mut ST_PAGE: i32 = 0;
+static mut ST_INST: [u8; pkgidx::NPKG] = [0; pkgidx::NPKG];
+const ST_ROWS: i32 = 4;
+
+fn st_installed() -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    while i < pkgidx::NPKG {
+        if unsafe { ST_INST[i] } != 0 { n += 1; }
+        i += 1;
+    }
+    n
+}
+
+pub fn app_store(dy: i32) {
+    let y0 = dy + 124;
+    text(28, y0, "包管理器 · ASE 原生包 + APK 容器", 16, TEXT3);
+    // 三个页签
+    let tw = (W - 56 - 20) / 3;
+    let labels = ["原生包", "已安装", "安卓包"];
+    let mut i = 0;
+    while i < 3 {
+        pill(28 + i * (tw + 10), y0 + 32, tw, 56, labels[i as usize], unsafe { ST_TAB } == i);
+        i += 1;
+    }
+
+    let list_y = y0 + 108;
+    let rh = 112;
+    let tab = unsafe { ST_TAB };
+    if tab == 2 {
+        // 安卓包：内置三个真 APK
+        let names = ["demo3.apk", "demo2.apk", "demo.apk"];
+        let descs = ["DEX 画布应用（已装载）", "混合压缩演示包", "最小可运行包"];
+        let mut k = 0;
+        while k < 3 {
+            let ry = list_y + k * (rh + 10);
+            card(24, ry, W - 48, rh, 26);
+            icons::draw(icons::APK, 40, ry + 28, 44, ACCENT);
+            text(100, ry + 24, names[k as usize], 24, TEXT);
+            text(100, ry + 62, descs[k as usize], 16, TEXT3);
+            let on = unsafe { ST_INST[(pkgidx::NPKG - 1 - k as usize) % pkgidx::NPKG] } != 0;
+            if on {
+                btn(W - 168, ry + 30, 132, 52, "已装载", false);
+            } else {
+                btn(W - 168, ry + 30, 132, 52, "装载", true);
+            }
+            k += 1;
+        }
+        k = 0;
+        while k < 3 { k += 1; }
+        text_c(W / 2, list_y + 3 * (rh + 10) + 24, "APK 走 zip+inflate 解包 → DEX 解释执行", 16, TEXT3);
+        text_c(W / 2, list_y + 3 * (rh + 10) + 52, "不是 Android 运行时：只兼容最小 AOSP 子集", 16, TEXT3);
+    } else if tab == 1 {
+        // 已安装列表
+        let mut shown = 0i32;
+        let mut idx = 0usize;
+        let mut k = 0i32;
+        while idx < pkgidx::NPKG && k < ST_ROWS {
+            if unsafe { ST_INST[idx] } != 0 {
+                let ry = list_y + k * (rh + 10);
+                card(24, ry, W - 48, rh, 26);
+                icons::draw(icons::STORE, 40, ry + 28, 44, GREEN);
+                let p = &pkgidx::PKGS[idx];
+                text(100, ry + 24, p.name, 24, TEXT);
+                text(100, ry + 62, p.desc, 16, TEXT3);
+                btn(W - 168, ry + 30, 132, 52, "卸载", false);
+                k += 1;
+                shown += 1;
+            }
+            idx += 1;
+        }
+        if shown == 0 {
+            text_c(W / 2, list_y + 80, "还没有安装任何包", 24, TEXT2);
+            text_c(W / 2, list_y + 120, "去「原生包」页装一个试试", 16, TEXT3);
+        }
+    } else {
+        // 原生包分页
+        let page = unsafe { ST_PAGE };
+        let mut k = 0;
+        while k < ST_ROWS {
+            let idx = (page * ST_ROWS + k) as usize;
+            if idx >= pkgidx::NPKG { break; }
+            let ry = list_y + k * (rh + 10);
+            card(24, ry, W - 48, rh, 26);
+            let p = &pkgidx::PKGS[idx];
+            // 包名首字母做成小方块，视觉上像"应用图标"
+            paint::rrect(40, ry + 28, 44, 44, 14, paint::mix(0x111A26, ACCENT, 40));
+            let mut nb = [0u8; 2];
+            nb[0] = p.name.as_bytes()[0].to_ascii_uppercase();
+            let ns = core::str::from_utf8(&nb).unwrap_or("?");
+            text_c(62, ry + 36, ns, 24, TEXT);
+            text(100, ry + 20, p.name, 24, TEXT);
+            text(100, ry + 58, p.desc, 16, TEXT3);
+            let mut bs3 = [0u8; 24];
+            let bs2 = num(&mut bs3, p.size as u64);
+            let verw = text_r(W - 40, ry + 24, p.ver, 16, TEXT2);
+            let _ = verw;
+            let bw = text_r(W - 40, ry + 84, bs2, 16, TEXT3);
+            let _ = bw;
+            if unsafe { ST_INST[idx] } != 0 {
+                btn(W - 188, ry + 30, 92, 52, "已装", false);
+            } else {
+                btn(W - 188, ry + 30, 92, 52, "安装", true);
+            }
+            k += 1;
+        }
+    }
+
+    // 底栏：统计 + 翻页
+    let fy = dy + 1300;
+    let mut b1 = [0u8; 24];
+    let total = num(&mut b1, pkgidx::NPKG as u64);
+    let mut b2 = [0u8; 24];
+    let inst = num(&mut b2, st_installed() as u64);
+    text(28, fy + 6, total, 24, TEXT2);
+    text(28 + text_w(total, 24) + 8, fy + 14, "个包", 16, TEXT3);
+    text(28 + text_w(total, 24) + 8 + text_w("个包", 16) + 24, fy + 6, inst, 24, GREEN);
+    text(28 + text_w(total, 24) + 8 + text_w("个包", 16) + 24 + text_w(inst, 24) + 8, fy + 14, "已安装", 16, TEXT3);
+    if tab != 1 {
+        btn(W - 236, fy - 10, 100, 60, "上一页", false);
+        btn(W - 124, fy - 10, 100, 60, "下一页", false);
+        let mut bp = [0u8; 24];
+        let ps = num(&mut bp, (unsafe { ST_PAGE } + 1) as u64);
+        text_c(W - 6, fy + 6, ps, 24, TEXT3);
+    }
+}
+
+pub fn store_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let y0 = dy + 124;
+    let tw = (W - 56 - 20) / 3;
+    if y >= y0 + 32 && y < y0 + 88 {
+        let mut i = 0;
+        while i < 3 {
+            if x >= 28 + i * (tw + 10) && x < 28 + i * (tw + 10) + tw {
+                unsafe { ST_TAB = i; ST_PAGE = 0; }
+                return 6;
+            }
+            i += 1;
+        }
+    }
+    let list_y = y0 + 108;
+    let rh = 112;
+    let tab = unsafe { ST_TAB };
+    if tab == 2 {
+        let mut k = 0;
+        while k < 3 {
+            let ry = list_y + k * (rh + 10);
+            if y >= ry + 24 && y < ry + 92 && x > W - 180 {
+                let key = (pkgidx::NPKG - 1 - k as usize) % pkgidx::NPKG;
+                unsafe {
+                    if ST_INST[key] == 0 {
+                        ST_INST[key] = 1;
+                        super::toast("安卓包已装载到容器");
+                    } else {
+                        ST_INST[key] = 0;
+                        crate::shell::apk_stop();
+                        super::toast("已卸载安卓包");
+                    }
+                }
+                return 6;
+            }
+            k += 1;
+        }
+    } else if tab == 0 {
+        let page = unsafe { ST_PAGE };
+        let mut k = 0;
+        while k < ST_ROWS {
+            let idx = (page * ST_ROWS + k) as usize;
+            if idx >= pkgidx::NPKG { break; }
+            let ry = list_y + k * (rh + 10);
+            if y >= ry + 24 && y < ry + 92 && x > W - 200 {
+                unsafe {
+                    ST_INST[idx] = if ST_INST[idx] == 0 { 1 } else { 0 };
+                }
+                super::toast(if unsafe { ST_INST[idx] } != 0 { "已安装" } else { "已卸载" });
+                return 6;
+            }
+            k += 1;
+        }
+    } else {
+        let page = unsafe { ST_PAGE };
+        let mut k = 0;
+        let mut idx = 0usize;
+        let mut shown = 0;
+        while idx < pkgidx::NPKG && shown < ST_ROWS {
+            if unsafe { ST_INST[idx] } != 0 {
+                let ry = list_y + shown * (rh + 10);
+                if y >= ry + 24 && y < ry + 92 && x > W - 180 {
+                    unsafe { ST_INST[idx] = 0 };
+                    super::toast("已卸载");
+                    return 6;
+                }
+                shown += 1;
+            }
+            idx += 1;
+        }
+        let _ = page;
+        let _ = k;
+        k = 0;
+        while k < 0 { k += 1; }
+    }
+    // 翻页
+    let fy = dy + 1300;
+    if tab != 1 {
+        if y >= fy - 20 && y < fy + 60 {
+            if x > W - 246 && x < W - 136 {
+                unsafe { if ST_PAGE > 0 { ST_PAGE -= 1; } }
+                return 6;
+            }
+            if x > W - 134 && x < W - 24 {
+                unsafe { if (ST_PAGE + 1) * ST_ROWS < pkgidx::NPKG as i32 { ST_PAGE += 1; } }
+                return 6;
+            }
+        }
+    }
+    0
+}
+
+// ---------------- 9 网络 ----------------
+
+pub fn app_net(dy: i32) {
+    let y = dy + 124;
+    let online = crate::net::dhcp_ok();
+    card(24, y, W - 48, 300, 34);
+    icons::draw(if online { icons::WIFI } else { icons::NET }, 44, y + 26, 48, ACCENT);
+    text(108, y + 24, "无线网络", 16, TEXT3);
+    text(108, y + 46, if online { "已连接 · ASTER" } else { "未连接 · 有线可用" }, 32, TEXT);
+    text(108, y + 92, "virtio-net · 1000 Mb/s · DHCP", 16, TEXT2);
+    hline(48, y + 126, W - 96);
+
+    let mut b = [0u8; 24];
+    let ip = crate::net::ip();
+    let gw = crate::net::gw();
+    let dns = crate::net::dns();
+    let ips = fmt_ip(&mut b, ip);
+    kv(48, y + 148, "IP 地址", ips);
+    let mut b2 = [0u8; 24];
+    let gws = fmt_ip(&mut b2, gw);
+    kv(300, y + 148, "网关", gws);
+    let mut b3 = [0u8; 24];
+    let dnss = fmt_ip(&mut b3, dns);
+    kv(48, y + 214, "DNS", dnss);
+    let m = crate::net::mac();
+    let mut mb = [0u8; 18];
+    let macs = fmt_mac(&mut mb, m);
+    kv(300, y + 214, "MAC", macs);
+
+    // 流量卡
+    let y2 = y + 318;
+    card(24, y2, W - 48, 196, 30);
+    text(48, y2 + 22, "流量统计", 16, TEXT3);
+    let (rx, tx, conns) = crate::net::stats();
+    let mut b4 = [0u8; 24];
+    let mut b5 = [0u8; 24];
+    text(48, y2 + 52, "接收", 16, TEXT3);
+    text(48, y2 + 74, fmt_bytes(&mut b4, rx as u64), 32, TEXT);
+    text(300, y2 + 52, "发送", 16, TEXT3);
+    text(300, y2 + 74, fmt_bytes(&mut b5, tx as u64), 32, TEXT);
+    text(560, y2 + 52, "连接", 16, TEXT3);
+    let mut b6 = [0u8; 24];
+    text(560, y2 + 74, num(&mut b6, conns as u64), 32, TEXT);
+    hline(48, y2 + 124, W - 96);
+    text(48, y2 + 142, "按帧计数，不是真实运营商流量；重启归零", 16, TEXT3);
+
+    // 附近热点
+    let y3 = y2 + 214;
+    card(24, y3, W - 48, 300, 30);
+    text(48, y3 + 22, "附近热点", 16, TEXT3);
+    let n = crate::wifi::ap_count();
+    if n == 0 {
+        text(48, y3 + 60, "没有扫描到热点", 24, TEXT2);
+        text(48, y3 + 100, "QEMU 无无线硬件；有线网络已由 virtio-net 提供", 16, TEXT3);
+        text(48, y3 + 128, "点下方「扫描」可加载界面演示数据", 16, TEXT3);
+    } else {
+        let mut i = 0;
+        while i < n && i < 3 {
+            let ry = y3 + 54 + i as i32 * 76;
+            icons::draw(icons::WIFI, 44, ry + 10, 34, if i == 0 { ACCENT } else { TEXT2 });
+            text(92, ry + 4, crate::wifi::ap_name(i), 24, TEXT);
+            text(92, ry + 36, crate::wifi::ap_sec_text(i), 16, TEXT3);
+            let r = crate::wifi::ap_rssi(i);
+            let bars = if r > -55 { 4 } else if r > -68 { 3 } else if r > -80 { 2 } else { 1 };
+            let mut k = 0;
+            while k < 4 {
+                let bh = 8 + k * 6;
+                paint::rrect(W - 60 - (4 - k) * 12, ry + 38 - bh, 6, bh, 2,
+                             if k < bars { TEXT2 } else { 0x2A3342 });
+                k += 1;
+            }
+            i += 1;
+        }
+    }
+
+    let by = y3 + 320;
+    btn(24, by, 200, 72, "扫描", false);
+    btn(240, by, 200, 72, "连接", true);
+    btn(456, by, W - 480, 72, "断开", false);
+    text_c(W / 2, by + 96, crate::wifi::msg_text(), 16, TEXT3);
+    let _ = update::CURRENT_VER;
+    let _ = PINK;
+    let _ = H;
+}
+
+fn fmt_ip(buf: &mut [u8; 24], ip: [u8; 4]) -> &str {
+    let mut n = 0usize;
+    let mut i = 0;
+    while i < 4 {
+        let mut v = ip[i] as u32;
+        let mut tmp = [0u8; 3];
+        let mut t = 0;
+        if v == 0 { tmp[0] = b'0'; t = 1; }
+        while v > 0 {
+            tmp[t] = b'0' + (v % 10) as u8;
+            v /= 10;
+            t += 1;
+        }
+        while t > 0 {
+            t -= 1;
+            buf[n] = tmp[t];
+            n += 1;
+        }
+        if i < 3 { buf[n] = b'.'; n += 1; }
+        i += 1;
+    }
+    core::str::from_utf8(&buf[..n]).unwrap_or("0.0.0.0")
+}
+
+fn hexd(v: u8, up: bool) -> u8 {
+    let d = v & 0xF;
+    if d < 10 { b'0' + d } else if up { b'A' + d - 10 } else { b'a' + d - 10 }
+}
+
+fn fmt_mac(buf: &mut [u8; 18], m: [u8; 6]) -> &str {
+    let mut n = 0;
+    let mut i = 0;
+    while i < 6 {
+        buf[n] = hexd(m[i] >> 4, true);
+        buf[n + 1] = hexd(m[i], true);
+        n += 2;
+        if i < 5 { buf[n] = b':'; n += 1; }
+        i += 1;
+    }
+    core::str::from_utf8(&buf[..n]).unwrap_or("00:00:00:00:00:00")
+}
+
+fn fmt_bytes(buf: &mut [u8; 24], v: u64) -> &str {
+    let mut n = 0usize;
+    let (val, unit) = if v >= 1 << 20 { (v >> 20, "MB") } else if v >= 1 << 10 { (v >> 10, "KB") } else { (v, "B") };
+    let mut tmp = [0u8; 20];
+    let mut t = 0;
+    let mut x = val;
+    if x == 0 { tmp[0] = b'0'; t = 1; }
+    while x > 0 {
+        tmp[t] = b'0' + (x % 10) as u8;
+        x /= 10;
+        t += 1;
+    }
+    while t > 0 {
+        t -= 1;
+        buf[n] = tmp[t];
+        n += 1;
+    }
+    buf[n] = b' ';
+    n += 1;
+    let ub = unit.as_bytes();
+    let mut i = 0;
+    while i < ub.len() { buf[n] = ub[i]; n += 1; i += 1; }
+    core::str::from_utf8(&buf[..n]).unwrap_or("0")
+}
+
+pub fn net_hit(_x: i32, _y: i32, dy: i32) -> u8 {
+    let y3 = dy + 124 + 318 + 214;
+    let by = y3 + 320;
+    if _y >= by && _y < by + 72 {
+        if _x < 216 {
+            crate::wifi::start_scan();
+            crate::wifi::enable_demo();
+            unsafe { super::toast("已加载界面演示热点（非真实无线）") };
+        } else if _x < 448 {
+            if crate::wifi::ap_count() > 0 {
+                crate::wifi::select(0);
+                crate::wifi::begin_password();
+                unsafe { super::toast("需要密码：终端里 wifi connect 更完整") };
+            } else {
+                unsafe { super::toast("先扫描热点") };
+            }
+        } else {
+            crate::wifi::disconnect();
+            unsafe { super::toast("已断开") };
+        }
+        return 6;
+    }
+    0
+}
+
+// ---------------- 10 权限 ----------------
+
+static mut ROOT_ON: bool = false;
+
+pub fn root_enabled() -> bool { unsafe { ROOT_ON } }
+
+pub fn root_toggle() {
+    unsafe { ROOT_ON = !ROOT_ON };
+    super::toast(if unsafe { ROOT_ON } { "已开启 root shell（演示）" } else { "已关闭 root shell" });
+}
+/// 6 个受管应用 × 4 项权限：0 相机 1 麦克风 2 位置 3 存储
+static mut PERM: [[u8; 4]; 6] = [
+    [1, 0, 1, 1],
+    [0, 0, 0, 1],
+    [0, 0, 0, 0],
+    [1, 1, 0, 1],
+    [0, 0, 1, 0],
+    [0, 0, 1, 1],
+];
+const PERM_APPS: [&str; 6] = ["相机", "星语", "商店", "终端", "网络", "文件"];
+const PERM_COLS: [&str; 4] = ["相机", "麦克风", "位置", "存储"];
+
+pub fn app_perm(dy: i32) {
+    let y = dy + 124;
+    let on = unsafe { ROOT_ON };
+    card(24, y, W - 48, 226, 34);
+    icons::draw(icons::SHIELD, 44, y + 30, 52, if on { GREEN } else { ACCENT });
+    text(112, y + 28, "类 root 提权", 16, TEXT3);
+    text(112, y + 50, if on { "已授权 · shell uid=0" } else { "未授权 · 普通权限" }, 24, TEXT);
+    switch(W - 122, y + 34, on);
+    hline(48, y + 108, W - 96);
+    text(48, y + 124, "开启后：终端直通内核 ABI，不经用户态隔离校验", 16, TEXT2);
+    text(48, y + 152, "仅本机 shell 有效；不提供远程 root，也不写 sepolicy", 16, TEXT3);
+    text(48, y + 180, if on { "风险：应用可读任意 AFS 文件（演示环境）" } else { "风险：无（默认关闭）" }, 16,
+         if on { 0xE0A870 } else { TEXT3 });
+
+    // 权限矩阵
+    let ty = y + 244;
+    text(28, ty, "应用权限", 16, TEXT3);
+    let gx = 200;
+    let gw = (W - 40 - gx) / 4;
+    let mut c = 0;
+    while c < 4 {
+        text_c(gx + c * gw + gw / 2, ty + 2, PERM_COLS[c as usize], 16, TEXT3);
+        c += 1;
+    }
+    let gy = ty + 36;
+    card(24, gy, W - 48, 6 * 84 + 8, 30);
+    let mut r = 0;
+    while r < 6 {
+        let ry = gy + 4 + r * 84;
+        if r > 0 { hline(48, ry - 2, W - 96); }
+        text(48, ry + 24, PERM_APPS[r as usize], 24, TEXT);
+        let mut c2 = 0;
+        while c2 < 4 {
+            let cx = gx + c2 * gw + gw / 2;
+            let ok = unsafe { PERM[r as usize][c2 as usize] } != 0;
+            paint::circle(cx, ry + 34, 16, if ok { paint::mix(0x10202E, GREEN, 120) } else { 0x232C3A });
+            if ok { icons::draw(icons::CHEV, cx - 10, ry + 24, 24, 0x07110C); }
+            c2 += 1;
+        }
+        r += 1;
+    }
+
+    let by = gy + 6 * 84 + 40;
+    btn(24, by, (W - 64) / 2, 72, "全部允许", false);
+    btn(24 + (W - 64) / 2 + 16, by, (W - 64) / 2, 72, "全部拒绝", false);
+    text_c(W / 2, by + 96, "权限状态只在本会话内有效，重启复位", 16, TEXT3);
+}
+
+pub fn perm_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let y0 = dy + 124;
+    if y >= y0 + 24 && y < y0 + 88 && x > W - 140 {
+        unsafe {
+            ROOT_ON = !ROOT_ON;
+            super::toast(if ROOT_ON { "已开启 root shell（演示）" } else { "已关闭 root shell" });
+        }
+        return 6;
+    }
+    let ty = y0 + 244 + 36;
+    let gx = 200;
+    let gw = (W - 40 - gx) / 4;
+    let mut r = 0;
+    while r < 6 {
+        let ry = ty + 4 + r * 84;
+        if y >= ry && y < ry + 84 {
+            let mut c = 0;
+            while c < 4 {
+                let cx = gx + c * gw + gw / 2;
+                if (x - cx).abs() < gw / 2 {
+                    unsafe { PERM[r as usize][c as usize] = if PERM[r as usize][c as usize] == 0 { 1 } else { 0 }; }
+                    super::toast(if unsafe { PERM[r as usize][c as usize] } != 0 { "已允许" } else { "已拒绝" });
+                    return 6;
+                }
+                c += 1;
+            }
+        }
+        r += 1;
+    }
+    let by = ty + 6 * 84 + 40 - 4;
+    if y >= by && y < by + 72 {
+        unsafe {
+            let v = if x < W / 2 { 1 } else { 0 };
+            let mut r = 0;
+            while r < 6 {
+                let mut c = 0;
+                while c < 4 { PERM[r as usize][c as usize] = v; c += 1; }
+                r += 1;
+            }
+        }
+        super::toast(if x < W / 2 { "已全部允许" } else { "已全部拒绝" });
+        return 6;
+    }
+    0
+}
+
+// ---------------- 11 更新 ----------------
+
+pub fn app_update(dy: i32) {
+    let y = dy + 124;
+    card(24, y, W - 48, 244, 34);
+    icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
+    text(112, y + 28, "Aster Phone", 16, TEXT3);
+    text(112, y + 50, "1.1.0 · 星芒", 32, TEXT);
+    text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
+    hline(48, y + 132, W - 96);
+    text(48, y + 148, "内置版本", 16, TEXT3);
+    text_r(W - 48, y + 148, update::CURRENT_VER, 16, TEXT2);
+    text(48, y + 178, "启动槽位", 16, TEXT3);
+    text_r(W - 48, y + 178, if update::boot_slot() == 1 { "B 槽" } else { "A 槽（内嵌镜像）" }, 16, TEXT2);
+
+    // 槽位卡
+    let y2 = y + 262;
+    card(24, y2, W - 48, 180, 30);
+    text(48, y2 + 22, "更新槽位", 16, TEXT3);
+    let a_cur = update::boot_slot() == 0;
+    // A 槽
+    paint::rrect(48, y2 + 54, (W - 96 - 16) / 2, 96, 22, if a_cur { paint::mix(0x101A2A, ACCENT, 40) } else { 0x171F2A });
+    text(72, y2 + 70, "A 槽", 24, TEXT);
+    text(72, y2 + 104, if a_cur { "运行中 · 内嵌" } else { "可回滚" }, 16, TEXT3);
+    // B 槽
+    let bx = 48 + (W - 96 - 16) / 2 + 16;
+    let b_cur = update::boot_slot() == 1;
+    paint::rrect(bx, y2 + 54, (W - 96 - 16) / 2, 96, 22, if b_cur { paint::mix(0x101A2A, ACCENT, 40) } else { 0x171F2A });
+    text(bx + 24, y2 + 70, "B 槽", 24, TEXT);
+    text(bx + 24, y2 + 104, if b_cur { "运行中 · 磁盘" } else { "待写入" }, 16, TEXT3);
+
+    // 说明卡
+    let y3 = y2 + 198;
+    card(24, y3, W - 48, 190, 30);
+    text(48, y3 + 22, "更新包格式 AUP1", 16, TEXT3);
+    text(48, y3 + 46, "28 字节头：magic + 版本 + 长度 + SHA-256 + 签名", 16, TEXT2);
+    text(48, y3 + 74, "刷写后先验签，通过才切槽；失败自动回 A 槽", 16, TEXT2);
+    text(48, y3 + 110, "系统镜像", 16, TEXT3);
+    text(48, y3 + 134, "aster-phone.img（GPT + boot/kernel 分区）", 16, TEXT);
+
+    let by = y3 + 208;
+    btn(24, by, 320, 76, "检查更新", true);
+    btn(360, by, W - 384, 76, "切换槽位", false);
+    text_c(W / 2, by + 100, update::state(), 16, TEXT3);
+}
+
+pub fn update_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let y2 = dy + 124 + 262;
+    let by = y2 + 198 + 208;
+    if y >= by && y < by + 76 {
+        if x < 344 {
+            unsafe { super::toast("离线环境：已内置最新镜像") };
+        } else {
+            let s = if update::boot_slot() == 0 { 1 } else { 0 };
+            match update::set_slot(s) {
+                Ok(()) => unsafe { super::toast(if s == 1 { "已切到 B 槽（重启生效）" } else { "已回 A 槽" }) },
+                Err(_) => unsafe { super::toast("槽位写入失败") },
+            }
+        }
+        return 6;
+    }
+    0
+}

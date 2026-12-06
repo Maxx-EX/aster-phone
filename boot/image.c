@@ -12,10 +12,17 @@ size_t      image_size(void)    { return (size_t)(__payload_end - __payload_star
 int image_load_to(uint64_t dst, const void *src, size_t len)
 {
     if (len > ASTER_KERNEL_MAX) return -1;
-    volatile uint64_t *d = (volatile uint64_t *)dst;
+    volatile uint8_t *d = (volatile uint8_t *)dst;
     const uint8_t *s = (const uint8_t *)src;
-    for (size_t i = 0; i < len; i++) ((volatile uint8_t *)d)[i] = s[i];
-    (void)d;
+    /* 段重叠时必须从尾部往前拷（= memmove）。
+     * 内嵌 payload 段在 0x40085000，目标 0x40200000；镜像一旦超过 1.5 MiB，
+     * 源区间就压到目标区间上，正序拷贝会先把自己的尾巴写坏 —— 4 KiB 一段的
+     * 逐字节拷贝在那时看起来"正常返回"，但跳进去几行就崩。 */
+    if ((uintptr_t)d > (uintptr_t)s && (uintptr_t)d < (uintptr_t)s + len) {
+        for (size_t i = len; i > 0; i--) d[i - 1] = s[i - 1];
+    } else {
+        for (size_t i = 0; i < len; i++) d[i] = s[i];
+    }
 
     /* 让内核能读到刚写入的代码：清数据缓存 + 无效指令缓存 */
     __asm__ volatile("dsb sy" ::: "memory");

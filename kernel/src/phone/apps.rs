@@ -2,11 +2,12 @@
 #![allow(static_mut_refs)]
 
 use super::icons;
+use super::pages;
 use super::paint::{self, text, text_c, text_r, text_w, H, W};
 use super::theme::{ACCENT, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use super::ui;
 
-pub const COUNT: usize = 12;
+pub const COUNT: usize = 16;
 
 pub fn meta(i: u8) -> (&'static str, u8) {
     match i {
@@ -17,10 +18,14 @@ pub fn meta(i: u8) -> (&'static str, u8) {
         4 => ("终端", icons::TERM),
         5 => ("任务", icons::TASKS),
         6 => ("文件", icons::FILES),
-        7 => ("关于", icons::ABOUT),
-        8 => ("星语", icons::XING),
-        9 => ("触控", icons::TOUCH),
-        10 => ("动画", icons::ANIM),
+        7 => ("安卓", icons::APK),
+        8 => ("商店", icons::STORE),
+        9 => ("网络", icons::NET),
+        10 => ("权限", icons::SHIELD),
+        11 => ("更新", icons::UPDATE),
+        12 => ("关于", icons::ABOUT),
+        13 => ("星语", icons::XING),
+        14 => ("触控", icons::TOUCH),
         _ => ("锁屏", icons::LOCK),
     }
 }
@@ -28,12 +33,13 @@ pub fn meta(i: u8) -> (&'static str, u8) {
 // ---------------- 通用外壳 ----------------
 
 fn chrome(dy: i32, title: &str, kind: u8) {
-    paint::rrect_grad(0, dy - 44, W, H + 44, 48, 0x151C27, 0x090D13);
-    // 顶部分隔高光
-    paint::rect_a(40, dy - 2, W - 80, 1, 0xFFFFFF, 16);
-    icons::draw(icons::BACK, 32, dy + 34, 32, TEXT2);
-    text(78, dy + 34, title, 32, TEXT);
-    icons::draw(kind, W - 74, dy + 32, 32, paint::mix(0x090D13, ACCENT, 90));
+    // 应用页底 + 顶部一层极淡的冷光，避免"平涂灰"
+    paint::rrect_grad(0, dy - 44, W, H + 44, 48, 0x111725, 0x070A0F);
+    paint::glow(W - 30, dy - 40, 240, 0x2F4E7A, 30);
+    paint::rect_a(0, dy + 96, W, 1, 0xFFFFFF, 12);
+    icons::draw(icons::BACK, 26, dy + 32, 32, TEXT2);
+    text(72, dy + 30, title, 32, TEXT);
+    icons::draw(kind, W - 66, dy + 30, 32, paint::mix(0x090D13, ACCENT, 70));
 }
 
 // ---------------- 0 时钟 ----------------
@@ -345,95 +351,104 @@ fn calc_hit(x: i32, y: i32, dy: i32) {
 
 // ---------------- 3 设置 ----------------
 
-const SET_ROWS: [(&str, u8); 7] = [
-    ("壁纸", icons::XING),
-    ("触控调试", icons::TOUCH),
-    ("重播开机动画", icons::ANIM),
-    ("开发者信息", icons::TERM),
-    ("重启", icons::POWER),
-    ("关机", icons::POWER),
-    ("关于本机", icons::ABOUT),
+const SET_RH: i32 = 100;
+const SET_TITLE: [&str; 4] = ["连接", "安全与权限", "个性化", "系统"];
+const SET_CNT: [i32; 4] = [2, 2, 3, 1];
+const SET_ROWS: [(&str, &str, u8); 8] = [
+    ("无线网络", "virtio-net · DHCP", icons::WIFI),
+    ("移动数据", "5G · 1.2 GB / 20 GB", icons::DATA),
+    ("权限中心", "6 个应用 · 24 项授权", icons::SHIELD),
+    ("类 root 权限", "终端直通内核 ABI", icons::POWER),
+    ("壁纸", "四套深空配色", icons::XING),
+    ("触控调试", "显示触点环", icons::TOUCH),
+    ("开机动画", "星芒生长 2.5s", icons::ANIM),
+    ("关于本机", "Aster Phone 1.1", icons::ABOUT),
 ];
 
-const SET_RH: i32 = 92;
-
 fn set_panel_top(dy: i32, g: i32) -> i32 {
-    let base = dy + 128;
-    let mut y = base;
+    let mut y = dy + 118;
     let mut i = 0;
     while i < g {
-        let cnt = if i == 3 { 1 } else { 2 };
-        y += cnt * SET_RH + 76;
+        y += SET_CNT[i as usize] * SET_RH + 78;
         i += 1;
     }
-    y + 46
+    y + 4
 }
 
 fn set_row_y(dy: i32, i: i32) -> i32 {
     if i < 2 { set_panel_top(dy, 0) + i * SET_RH }
     else if i < 4 { set_panel_top(dy, 1) + (i - 2) * SET_RH }
-    else if i < 6 { set_panel_top(dy, 2) + (i - 4) * SET_RH }
+    else if i < 7 { set_panel_top(dy, 2) + (i - 4) * SET_RH }
     else { set_panel_top(dy, 3) }
 }
 
-fn set_group(dy: i32, g: i32, title: &str, from: i32, cnt: i32) {
-    let label_y = set_panel_top(dy, g) - 46;
-    text(40, label_y, title, 16, TEXT3);
+fn set_group(dy: i32, g: i32, from: i32) {
+    let label_y = set_panel_top(dy, g) - 44;
+    text(40, label_y, SET_TITLE[g as usize], 16, TEXT3);
     let top = set_panel_top(dy, g);
-    paint::rrect(28, top, W - 56, cnt * SET_RH, 34, 0x141B25);
+    let cnt = SET_CNT[g as usize];
+    pages::card(28, top, W - 56, cnt * SET_RH, 30);
     let mut i = 0;
     while i < cnt {
         let y = top + i * SET_RH;
-        let r = SET_ROWS[(from + i) as usize];
         if i > 0 {
             paint::rect_a(112, y, W - 56 - 84, 1, 0xFFFFFF, 12);
         }
-        icons::draw(r.1, 48, y + (SET_RH - 40) / 2, 40, ACCENT);
-        text(112, y + SET_RH / 2 - 16, r.0, 32, TEXT);
+        let r = SET_ROWS[(from + i) as usize];
+        icons::draw(r.2, 46, y + (SET_RH - 36) / 2, 36, ACCENT);
+        text(104, y + 22, r.0, 24, TEXT);
+        text(104, y + 58, r.1, 16, TEXT3);
         let idx = from + i;
         match idx {
-            0 => {
-                let names = ["深空", "极光", "暮色", "夜空"];
-                text_r(W - 84, y + SET_RH / 2 - 16, names[super::wall_index() % 4], 32, TEXT2);
-                icons::draw(icons::CHEV, W - 62, y + SET_RH / 2 - 16, 32, TEXT3);
-            }
             1 => {
-                let on = super::debug_touch();
-                text_r(W - 84, y + SET_RH / 2 - 16, if on { "开" } else { "关" }, 32, if on { GREEN } else { TEXT3 });
-                let sw = W - 116;
-                paint::rrect(sw, y + SET_RH / 2 - 18, 76, 36, 18, if on { GREEN } else { 0x2A3342 });
-                paint::circle(sw + if on { 58 } else { 18 }, y + SET_RH / 2, 14, if on { 0x0C1420 } else { 0x8A96A8 });
+                let on = super::data_on();
+                pages::switch(W - 108, y + SET_RH / 2 - 21, on);
             }
-            2 | 3 => { icons::draw(icons::CHEV, W - 62, y + SET_RH / 2 - 16, 32, TEXT3); }
-            _ => {}
+            3 => {
+                let on = pages::root_enabled();
+                pages::switch(W - 108, y + SET_RH / 2 - 21, on);
+            }
+            5 => {
+                let on = super::debug_touch();
+                pages::switch(W - 108, y + SET_RH / 2 - 21, on);
+            }
+            4 => {
+                let names = ["深空", "极光", "暮色", "石墨"];
+                text_r(W - 76, y + 30, names[super::wall_index() % 4], 24, TEXT2);
+                icons::draw(icons::CHEV, W - 54, y + 34, 28, TEXT3);
+            }
+            _ => {
+                icons::draw(icons::CHEV, W - 54, y + 34, 28, TEXT3);
+            }
         }
         i += 1;
     }
 }
 
 fn app_settings(dy: i32) {
-    set_group(dy, 0, "外观", 0, 2);
-    set_group(dy, 1, "系统", 2, 2);
-    set_group(dy, 2, "设备", 4, 2);
-    set_group(dy, 3, "关于", 6, 1);
-    text_c(W / 2, dy + 1120, "Aster Phone 1.0 · 720x1560 · virtio-tablet", 16, TEXT3);
+    set_group(dy, 0, 0);
+    set_group(dy, 1, 2);
+    set_group(dy, 2, 4);
+    set_group(dy, 3, 7);
+    text_c(W / 2, dy + 1180, "Aster Phone 1.1 · Rust no_std · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1210, "720x1560 · virtio-gpu · 纯 CPU 光栅", 16, TEXT3);
 }
 
-fn settings_hit(x: i32, y: i32, dy: i32) -> u8 {
+fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
     let mut i = 0;
-    while i < 7 {
+    while i < 8 {
         let yy = set_row_y(dy, i);
         if y >= yy && y < yy + SET_RH {
             match i {
-                0 => { super::cycle_wall(); }
-                1 => { super::toggle_debug_touch(); }
-                2 => { super::replay_bootanim(); }
-                3 => { super::toast("Aster Phone · Rust no_std · 无定工作室"); }
-                4 => { return 4; }
-                5 => { return 5; }
-                _ => { return 3; }
+                0 => { return 12; }
+                1 => { super::toggle_data(); }
+                2 => { return 13; }
+                3 => { pages::root_toggle(); }
+                4 => { super::cycle_wall(); }
+                5 => { super::toggle_debug_touch(); }
+                6 => { super::replay_bootanim(); }
+                _ => { return 5; }
             }
-            let _ = x;
             return 6;
         }
         i += 1;
@@ -904,28 +919,37 @@ pub fn draw(id: u8, dy: i32) {
         4 => app_term(dy),
         5 => app_tasks(dy),
         6 => app_files(dy),
-        7 => app_about(dy),
-        8 => app_xing(dy),
-        9 => app_touch(dy),
-        10 => app_anim(dy),
+        7 => pages::app_apk(dy),
+        8 => pages::app_store(dy),
+        9 => pages::app_net(dy),
+        10 => pages::app_perm(dy),
+        11 => pages::app_update(dy),
+        12 => app_about(dy),
+        13 => app_xing(dy),
+        14 => app_touch(dy),
         _ => {}
     }
 }
 
-/// 返回：0 无动作 1 返回 3 打开关于 4 重启 5 关机 6 刷新
 pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
     if y < dy + 76 && x < 96 { return 1; }
     match id {
         2 => { calc_hit(x, y, dy); 6 }
         3 => settings_hit(x, y, dy),
         4 => { term_hit(x, y, dy); 6 }
-        9 => {
+        7 => pages::apk_hit(x, y, dy),
+        8 => pages::store_hit(x, y, dy),
+        9 => pages::net_hit(x, y, dy),
+        10 => pages::perm_hit(x, y, dy),
+        11 => pages::update_hit(x, y, dy),
+        14 => {
             if y > dy + 1150 && y < dy + 1234 && x > (W - 240) / 2 && x < (W + 240) / 2 {
                 unsafe { TRAIL_N = 0; }
-            } else if y < dy + 790 { touch_trail(x, y); }
+            } else if y < dy + 790 {
+                touch_trail(x, y);
+            }
             6
         }
-        10 => { anim_restart(); 6 }
         _ => 0,
     }
 }

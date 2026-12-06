@@ -1,101 +1,161 @@
 # Aster Phone · 星芒手机系统
 
 把 [Aster OS](https://github.com/Maxx-EX/aster-os) 从 1024×768 的桌面改造成一台**竖屏、可触摸的手机系统**：
-720×1560（19.5:9）真实帧缓冲、完整开机流程、锁屏上滑解锁、3×4 桌面网格与 Dock、下拉通知中心、
-应用打开/返回的转场动画，以及 12 个内置应用。全部运行在自研引导器 + Rust 内核之上，
-没有 Linux、没有 Android、没有 GPU 加速库——每一个像素都是内核里的整数光栅代码画出来的。
+720×1560（19.5:9）真实帧缓冲、完整开机流程、锁屏上滑解锁、4×4 桌面与 Dock、可拖拽的控制中心、
+超椭圆玻璃图标、5 个新系统页（安卓容器 / 商店 / 网络 / 权限 / 更新）与重构后的设置页。
+全部跑在自研引导器 + Rust 内核之上，没有 Linux、没有 Android、没有 GPU 加速库——
+每一个像素都是内核里的整数光栅代码画出来的。
 
-![home](docs/shots/03-home.jpg)
+![home](docs/shots/02-home.jpg)
 
 ## 演示
 
-约 30 秒实录：引导器 → 星芒开机动画 → 锁屏 → 上滑解锁 → 桌面 → 计算器 `12*3=36` → 终端 → 下拉通知中心 → 触控画板。
+约 60 秒实录：星芒开机（AVP/EX3 三级校验逐行打印）→ 锁屏 → 上滑解锁 → 控制中心（拉亮度、拨开关）→
+长按设置图标看按压缩放 → 设置 → 网络 → 权限矩阵 → 商店（切到"安卓包"页签）→ 安卓容器里启动 APK →
+计算器 → 桌面。
+
 全程由 QMP 注入真实触摸事件驱动，无剪辑、无加速。
 
-[`docs/aster-phone-demo.mp4`](docs/aster-phone-demo.mp4)（357 帧 / 12fps / 540×1170）
+[`docs/aster-phone-demo.mp4`](docs/aster-phone-demo.mp4)（约 60 秒 / 540×1170）
+
+## 界面做了什么
+
+- **一套超椭圆玻璃图标**：26 种线稿图标，统一线宽 `0.044·s`、细节线 `0.033·s`；底色是深玻璃渐变
+  （`mix(#171C26, hue, 19)` → `mix(#0A0D13, hue, 8)`），每个应用只给一个低饱和色相，线稿色
+  `mix(#FFFFFF, hue, 26)`——不是纯白，也不是彩色块。按压时整块缩到 **0.9**（以图标中心为锚）并提亮。
+- **真·毛玻璃**：`phone/glass.rs` 用 96×208 的离屏缓存做**预模糊**（对壁纸解析式取色 + 两遍 7 抽样盒式模糊），
+  画面板时逐行采样、再叠 1px 上亮下暗的发丝边。因为模糊是预先算好的，整屏玻璃面板刷新不掉帧。
+  16px 竖条纹的坑也在这里解决的：横向改用面板中心单色，不再逐列采样。
+- **字体与留白**：`tools/genfont.py` 生成三档点阵（16 / 24 / 32px），英文走 Liberation Sans，
+  中文 16px 用 Noto Sans CJK Regular、24/32px 用 Light。**ASCII 改成比例字宽**——
+  用每字墨迹左右边界算推进宽度，`i/l` 收窄、`m/w` 放宽，不再是等宽观感。
+  锁屏大钟是矢量描边数字，笔画权重 6%（细体），而不是位图放大。
+- **配色克制**：底色 `#05070C`，正文 `#EDF2FA` / `#9DABC2` / `#6D7C93` 三级灰，
+  只有一个强调色 `#8FB6F5`。四套壁纸（深空 / 极光 / 暮色 / 石墨）都是竖向渐变 + 三次光晕 + 170 颗星 + 四角压暗。
+
+| 锁屏 | 控制中心 | 设置 |
+|---|---|---|
+| ![lock](docs/shots/01-lock.jpg) | ![shade](docs/shots/03-shade.jpg) | ![settings](docs/shots/04-settings.jpg) |
+
+| 网络 | 权限（含类 root） | 安卓容器 |
+|---|---|---|
+| ![net](docs/shots/05-net.jpg) | ![perm](docs/shots/06-perm.jpg) | ![apk](docs/shots/09-apk.jpg) |
+
+全部 15 张截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成。
 
 ## 它可以做什么
 
-- **开机**：`ASTER-BOOT` 引导 → AVP 镜像 SHA-256 校验 / EX3 签名链校验 → 内核接管 → 2.4s 星芒开机动画（逐行打印校验结果）→ 锁屏。
-- **锁屏**：矢量数字大时钟、日期、通知卡、系统状态条（内核 / 显示 / 签名）、上滑解锁、手电与相机圆钮、底部手势条。
-- **桌面**：顶部状态栏（时间 / WiFi / 电量）、矢量时钟 + 日期、3×4 应用网格、底部毛玻璃 Dock。
-- **手势**：锁屏上滑解锁；顶部下拉出通知中心（可拖拽高度）；应用页左边缘右滑返回；点击/长按的按压反馈。
-- **通知中心**：快捷开关（WiFi / 触控调试 / 勿扰 / 壁纸 / 重启 / 锁屏）、通知卡、拖拽跟手。
-- **12 个应用**：时钟（真实表针）、日历（蔡勒公式月历）、计算器（递归下降求值，支持括号与负号）、
-  设置（分组列表 + 开关）、终端（`help/ver/date/ip/tasks/ex3/uptime/wall/clear/echo/reboot` + 软键盘）、
-  任务（调度器统计）、文件、关于、星语（代码高亮浏览器）、触控（轨迹画板）、动画（星芒重播）、锁屏。
+- **开机**：`ASTER-BOOT` → AVP 镜像 SHA-256（L1）/ HMAC 真实性（L2）/ EX3 签名链绑定（L3）→ 内核接管 → 星芒开机动画 → 锁屏。
+  从盘启动也走同一条链：引导器从 AsterFS 读 `kernel.0..n` 分段拼接，验签通过才跳 EL1。
+- **锁屏**：细体 176px 大钟、日期、天气 chip、玻璃通知卡、三栏状态（内核 / 显示 / 签名）、上滑解锁、手电与相机圆钮。
+- **桌面**：4×4 网格 + 玻璃 Dock、状态栏（时间 / WiFi / 电量）、细体大时钟。
+- **控制中心**：从顶部下拉跟手展开（`SHADE_MAX=900`），2×2 开关（无线网络 / 移动数据 / 蓝牙 / 勿扰）、
+  亮度与音量滑杆、通知卡，上滑或点抓手收起。
+- **16 个应用**：时钟、日历（蔡勒公式月历 + 今日卡）、计算器（递归下降求值）、设置、终端、任务、文件、
+  安卓容器、商店、网络、权限、更新、关于、星语、触控画板、锁屏。
+- **设置**：4 组 8 行玻璃卡——连接（无线网络 / 移动数据真开关）、安全与权限（权限中心 / 类 root 真开关）、
+  个性化（壁纸 / 触控调试 / 开机动画）、系统（关于本机）。
+- **网络页**：连接状态、IP / 网关 / DNS / MAC、收发流量与连接数、附近热点列表与扫描 / 连接 / 断开。
+- **权限页**：类 root 总开关 + 6 个应用 × 4 项权限（相机 / 通讯录 / 位置 / 存储）矩阵，一键全部允许 / 拒绝。
+- **安卓容器**：内置最小 AOSP 子集——ZIP 读取、DEX 解析与解释执行、Canvas 指令、`onTouch` 事件回传，
+  能直接跑仓库自带 demo APK（`assets/demo*.apk`），画布 320×200 居中放大直写帧缓冲。
+- **更新页**：版本 1.1.0 / 1.0.6、A/B 槽位状态与切换（`update::set_slot`）、AUP1 包头说明。
 
-| 锁屏 | 通知中心 | 终端 |
-|---|---|---|
-| ![lock](docs/shots/02-lock.jpg) | ![shade](docs/shots/15-shade.jpg) | ![term](docs/shots/08-terminal.jpg) |
+## 镜像：ISO 与 IMG
 
-| 计算器 | 设置 | 时钟 |
-|---|---|---|
-| ![calc](docs/shots/06-calc.jpg) | ![settings](docs/shots/07-settings.jpg) | ![clock](docs/shots/04-clock.jpg) |
+`dist/` 下是发行物（也在 [Releases](https://github.com/Maxx-EX/aster-phone/releases) 里）：
 
-全部 15 张截图在 [`docs/shots/`](docs/shots)，都是从 QEMU 里 `screendump` 出来的原始画面（720×1560），
-没有后期合成。
+| 文件 | 说明 |
+|---|---|
+| `aster-os-1.1.0.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
+| `aster-os-1.1.0-virt.img` | 8 MiB AsterFS 数据盘，配合 `boot/aster-boot-disk.elf` 可验证"引导器读盘 → 验签 → 启动" |
+
+```bash
+sh tools/mkrelease-phone.sh 1.1.0     # 重新打包 ISO + IMG
+```
+
+**说明**：Aster 是裸机加载，ISO 目前不是 UEFI/GRUB 引导盘——镜像里带一键启动脚本，
+`./run-qemu.sh` 直接拉起 QEMU（`-kernel boot/aster-boot.elf`）。要做成真正的可引导光盘，
+得先有 UEFI stub，这条还没做，不吹。
 
 ## 怎么跑
 
-依赖：`qemu-system-aarch64`、`aarch64-linux-gnu-gcc`、`rustc` + `aarch64-unknown-none` target。
+依赖：`qemu-system-aarch64`、`aarch64-linux-gnu-gcc`、`rustc` + `aarch64-unknown-none`。
 
 ```bash
 rustup target add aarch64-unknown-none
-make image                 # 产出 build/aster-boot.elf（内核 + ASTER-BOOT 引导 ELF）
+sudo bash tools/setup-env.sh     # 一次性装交叉工具链 / QEMU / dosfstools
+make image                       # build/aster-boot.elf（内核 + ASTER-BOOT）
+make img                         # build/aster.img（AsterFS 数据盘）
 ```
 
-启动（竖屏 720×1560、virtio-gpu、virtio-tablet 绝对坐标触摸）：
+启动：
 
 ```bash
 qemu-system-aarch64 -M virt -cpu cortex-a72 -m 512M -smp 1 \
   -accel tcg,thread=multi -global virtio-mmio.force-legacy=false \
   -device virtio-gpu-device -device virtio-keyboard-device -device virtio-tablet-device \
-  -display none -kernel build/aster-boot.elf
+  -kernel build/aster-boot.elf
 ```
 
-用 VNC 看画面就加 `-vnc :0`，本仓库的脚本用 QMP 注入触摸（QEMU 6.2 的 HMP 没有 `input-send-event`，
-必须走 QMP）：`python3 tools/phone-qmp.py` 里封装了 `shot / tap / drag / key`。
-
-想直接看效果，`tools/phone-demo.py` 会依次截图开机、锁屏、桌面切换与各应用页。
+QEMU 6.2 的 HMP 没有 `input-send-event`，触摸必须走 QMP：`tools/phone-qmp.py` 封装了
+`shot / tap / drag / key / text`；`tools/phone-demo.py` 是演示视频的录制脚本（动作后静默 0.5s 再截帧，
+否则 screendump 抢 vCPU 会丢手势）。
 
 ## 结构
 
 ```
 kernel/src/phone/
-  mod.rs      状态机（开机 / 锁屏 / 桌面 / 应用）、手势、主循环、转场动画
-  paint.rs    整数光栅层：圆角矩形、渐变、光晕、抗锯齿线、矢量数字、星芒
-  theme.rs    配色、壁纸、星空
-  icons.rs    20 种矢量图标 + 图标配色
-  ui.rs       锁屏 / 桌面 / 状态栏 / 通知中心 / 提示条
-  apps.rs     12 个内置应用
+  mod.rs      状态机（开机 / 锁屏 / 桌面 / 应用）、手势、主循环、转场
+  paint.rs    整数光栅层：圆角矩形、渐变、光晕、抗锯齿线、矢量数字、比例字宽排版、星芒
+  theme.rs    配色、四套壁纸、星空
+  glass.rs    离屏预模糊玻璃 + 发丝边（96×208 缓存，按壁纸索引失效）
+  icons.rs    26 种线稿图标 + 每个应用的色相
+  ui.rs       锁屏 / 桌面 / 状态栏 / 控制中心 / 提示条
+  apps.rs     16 个应用的外壳、设置页、分发
+  pages.rs    安卓容器 / 商店 / 网络 / 权限 / 更新 五个页面
   kbd.rs      终端软键盘（矢量 ⇧ / ⌫ / ⏎）
 kernel/src/fb.rs          帧缓冲改成 720×1560
-kernel/src/virtio_gpu.rs  命令缓冲 16 KiB → 64 KiB（720×1560 双缓冲需要的 attach 页数超出旧上限）
+kernel/src/virtio_gpu.rs  命令缓冲 16 KiB → 64 KiB
 kernel/src/main.rs        开机后交给 phone::start()
+tools/genfont.py          生成 font.rs / font_ui.rs（含 ASCII 墨迹度量表，改文案后必须重跑）
+tools/mkrelease-phone.sh  打 ISO + IMG
+tools/phone-demo.py       演示视频录制
 ```
 
 ### 为什么是 720×1560
 
-TCG 模拟下实测：全屏清屏 27ms、竖向渐变 15ms/帧、8 个渐变图标 47ms、整帧 present ≈ 12ms。
-1080×2340 会让整帧重绘掉到 100ms 以上，所以定在 720×1560：设计坐标 = 像素坐标（1:1），
-重绘稳定在 15–40ms，交互跟手。
+TCG 模拟下实测：全屏清屏 27ms、竖向渐变 15ms/帧、整帧 present ≈ 12ms。1080×2340 会让整帧重绘掉到 100ms 以上。
+定在 720×1560 后设计坐标 = 像素坐标（1:1），重绘稳定在 15–40ms，交互跟手。
 
 ### 几个踩过的坑
 
-- **virtio-gpu 的 attach_backing 有命令长度上限**：旧缓冲 16 KiB 只够 1022 个描述符页，720×1560 需要 1097 页，
-  失败后静默退回 ramfb（没有 ramfb 就没有画面）。把命令缓冲加到 64 KiB 才吃下。
-- **定点距离单位**：线段最初把 Q8 定点的半宽和像素距离混用，导致所有线条覆盖半径 256px，
-  图标和星芒全变成大色块。现在线段是沿轴线 1px 步进盖圆刷子，既正确又快。
-- **光晕不能逐圈叠**：早期用 68 个叠加圆，单帧近 1 秒，开机动画直接卡死。改成单遍二次衰减 + 有序抖动。
-- **字号只取整数倍**：16px 位图字放大 2× = 32px 清晰，17–30px 会糊。所以正文/标题只用 16/32，
-  大时钟改成矢量描边数字（`paint::digit`）。
-- **触摸走绝对坐标**：`EV_ABS` 把 0..32767 映射到当前帧缓冲尺寸，改分辨率不用改驱动。
+- **镜像过 1.5 MiB 后引导器自伤**：内嵌 payload 拷贝用 `memcpy` 语义会覆盖源区，改成 `memmove`；
+  引导器栈原本跟在 `.bss` 后面、正好落在内核落地区间，把它钉到 `0x40070000`（64 KiB），
+  `bootinfo` 钉到 `0x40060000`。这两个 bug 不修，镜像一大就开不了机。
+- **从盘启动只读 1.25 MiB**：分段循环写死 32 段 × 40 KiB，内核长到 1.98 MiB 后被截断，L1 校验必挂。
+  现在循环到 99 段。
+- **virtio-gpu attach_backing 有命令长度上限**：720×1560 需要 1097 个描述符页，16 KiB 命令缓冲只够 1022 个，
+  失败后静默退回 ramfb（没配 ramfb 就黑屏）。加到 64 KiB 才吃下。
+- **光晕不能逐圈叠**：68 个叠加圆单帧近 1 秒。改成单遍二次衰减 + 有序抖动（BAYER4）。
+- **玻璃面板的 16px 竖条纹**：逐列采样壁纸在整数除法下产生条带，改成横向单色 + 只做纵向渐变。
+- **字号只取整数倍**：16 位图 ×2 = 32 清晰，17–30px 会糊。所以只用 16 / 24 / 32 三档，
+  大钟与秒表用矢量描边数字。
+- **no_std 没有 `f32::sqrt`**：玻璃取色用 0..1000 定点 + `paint::isq` 整数开方。
+
+## 能力边界（别当它是 iOS）
+
+- **APK 跑不了真实应用**：容器只实现最小 AOSP 子集（ZIP / DEX 解释器 / Canvas 指令 / onTouch），
+  自带 demo APK 能跑，微信、抖音这类依赖完整 framework + JNI + native so 的应用跑不动。
+- **WiFi / 流量是驱动层模拟**：热点列表、信号强度、连接状态都是演示数据，没有真实射频。
+- **天气是占位**：没有网络源也没有传感器，界面上标了"演示"。
+- **没有 UEFI 引导**：见上，ISO 是发行介质不是引导盘。
+- **刷真机**：Aster 可以引导树莓派 3/4（`make sdcard`），但本版发行物只含 QEMU 用的 virt 镜像。
 
 ## 与桌面版的关系
 
-内核、引导器、`AVP/EX3` 校验、网络、文件系统、星语解释器全部沿用原项目；
-`phone/` 是新增的一层，接管开机之后的显示与输入，不修改原有桌面代码路径（原 `shell.rs` 保持可用）。
+内核、引导器、`AVP/EX3` 校验、网络栈、文件系统、星语解释器、DEX 解释器全部沿用原项目；
+`phone/` 是新增的一层，接管开机之后的显示与输入，不改原桌面路径（`shell.rs` 保持可用）。
 桌面版说明见 [`docs/aster-os-desktop.md`](docs/aster-os-desktop.md)。
 
 ## 许可证

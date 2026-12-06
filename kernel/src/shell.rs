@@ -3154,6 +3154,43 @@ fn cmd_net() {
     println!("  网关 MAC  : {}", if crate::net::gw_known() { "已学习" } else { "未知（ARP 未回）" });
 }
 
+// ---------- 给手机端"安卓容器"应用用的公开入口 ----------
+
+/// 启动内置演示 APK（demo3.apk，含 classes.dex 与资源）
+pub fn apk_launch() -> Result<bool, &'static str> {
+    app_start()
+}
+
+pub fn apk_stop() {
+    unsafe { APP_ON = false };
+    crate::apkcanvas::set_active(false);
+}
+
+/// 推一帧；返回本帧错误（没有错误返回 None）
+pub fn apk_step() -> Option<&'static str> {
+    app_frame()
+}
+
+pub fn apk_running() -> bool {
+    app_active()
+}
+
+pub fn apk_frame_count() -> u64 {
+    app_frames()
+}
+
+/// 演示 APK 的字节数与包内条目，用于安装器页面显示真实体积
+pub fn apk_demo_size() -> usize {
+    DEMO3_APK.len()
+}
+
+pub fn apk_demo_entries() -> usize {
+    match crate::zip::summarize(DEMO3_APK) {
+        Ok(s) => s.entries as usize,
+        Err(_) => 0,
+    }
+}
+
 // ---------- APK / zip 容器 ----------
 
 static DEMO_APK: &[u8] = include_bytes!("../../assets/demo.apk");

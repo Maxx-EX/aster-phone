@@ -5,8 +5,10 @@
 #![allow(static_mut_refs)]
 
 pub mod apps;
+pub mod glass;
 pub mod icons;
 pub mod kbd;
+pub mod pages;
 pub mod paint;
 pub mod theme;
 pub mod ui;
@@ -42,6 +44,8 @@ static mut TY: i32 = 0;
 static mut T0: u64 = 0;
 static mut MOVED: bool = false;
 static mut SHADE: i32 = 0;
+static mut SHADE0: i32 = 0;
+static mut TRAY: ui::Tray = ui::Tray { wifi: true, data: true, bt: false, dnd: false, bright: 68, vol: 42 };
 static mut UNLOCK: i32 = 0;
 static mut PRESSED: i8 = -1;
 
@@ -53,6 +57,8 @@ pub fn wall_index() -> usize { unsafe { WALL } }
 pub fn debug_touch() -> bool { unsafe { DEBUG_TOUCH } }
 pub fn toggle_debug_touch() { unsafe { DEBUG_TOUCH = !DEBUG_TOUCH; } }
 pub fn cycle_wall() { unsafe { WALL = (WALL + 1) % 4; } }
+pub fn data_on() -> bool { unsafe { TRAY.data } }
+pub fn toggle_data() { unsafe { TRAY.data = !TRAY.data; toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); } }
 pub fn replay_bootanim() { apps::anim_restart(); }
 
 pub fn boot_ok() -> bool {
@@ -171,7 +177,7 @@ fn render(now: u64) {
                 let hi = ui::HomeInfo { page_x: 0, pressed_app: PRESSED };
                 ui::home_screen(&hi);
                 if SHADE > 0 {
-                    ui::shade(SHADE, WALL);
+                    ui::shade(SHADE, WALL, &*(&raw const TRAY));
                 }
             }
             _ => {
@@ -180,6 +186,7 @@ fn render(now: u64) {
                     let hi = ui::HomeInfo { page_x: 0, pressed_app: -1 };
                     ui::home_screen(&hi);
                 }
+                if APP == 7 { crate::shell::apk_step(); }
                 apps::draw(APP, dy);
                 if APP == 4 && apps::kb_open() {
                     kbd::draw(H - kbd::H_KB + dy / 3);
@@ -203,18 +210,12 @@ fn render(now: u64) {
 // ---------------- 触摸 ----------------
 
 fn app_cell(x: i32, y: i32) -> i8 {
-    let cols = ui::GRID_COLS;
-    let cell_w = ui::CELL_W;
-    let y0 = ui::GRID_Y0;
-    let pitch = ui::GRID_PITCH;
     let s = ui::ICON_S;
     let mut i: i32 = 0;
     while i < apps::COUNT as i32 {
-        let c = i % cols;
-        let r = i / cols;
-        let ix = c * cell_w + (cell_w - s) / 2;
-        let iy = y0 + r * pitch;
-        if x >= ix - 24 && x < ix + s + 24 && y >= iy - 20 && y < iy + s + 52 {
+        let (ix, iy) = ui::grid_pos(i);
+        // 命中区比图标略大：左右各 20、上 18、下留出标签高度
+        if x >= ix - 20 && x < ix + s + 20 && y >= iy - 18 && y < iy + s + 46 {
             return i as i8;
         }
         i += 1;
@@ -223,32 +224,28 @@ fn app_cell(x: i32, y: i32) -> i8 {
 }
 
 fn shade_toggle(x: i32, y: i32) {
-    let mut i = 0;
-    while i < 6 {
-        let c = (i % 3) as i32;
-        let r = (i / 3) as i32;
-        let bx = 32 + c * ((W - 64) / 3);
-        let by = 120 + r * 112;
-        let bw = (W - 64) / 3 - 14;
-        if x >= bx && x < bx + bw && y >= by && y < by + 92 {
-            match i {
-                1 => { toggle_debug_touch(); toast(if debug_touch() { "触控调试：开" } else { "触控调试：关" }); }
-                2 => toast("勿扰模式：演示环境无通知源"),
-                3 => { cycle_wall(); toast("壁纸已切换"); }
-                4 => { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
-                5 => { unsafe { SHADE = 0; SCREEN = SCR_LOCK; UNLOCK = 0; } }
-                _ => toast("WiFi 由 virtio-net 提供"),
-            }
-            return;
-        }
-        i += 1;
+    match ui::shade_hit(x, y) {
+        0 => unsafe { TRAY.wifi = !TRAY.wifi; toast(if TRAY.wifi { "无线网络：开" } else { "无线网络：关" }); },
+        1 => unsafe { TRAY.data = !TRAY.data; toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); },
+        2 => unsafe { TRAY.bt = !TRAY.bt; toast(if TRAY.bt { "蓝牙：开（无射频硬件）" } else { "蓝牙：关" }); },
+        3 => unsafe { TRAY.dnd = !TRAY.dnd; toast(if TRAY.dnd { "勿扰：开" } else { "勿扰：关" }); },
+        4 => unsafe {
+            let nx = x.clamp(72, W - 24);
+            TRAY.bright = ((nx - 72) * 100 / (W - 96)).clamp(12, 100);
+        },
+        5 => unsafe {
+            let nx = x.clamp(72, W - 24);
+            TRAY.vol = ((nx - 72) * 100 / (W - 96)).clamp(0, 100);
+        },
+        6 => toast("Aster 1.1 · 触摸与校验就绪"),
+        8 => unsafe { SHADE = 0; },
+        _ => {}
     }
-    unsafe { SHADE = 0; }
 }
 
 fn open_app(a: u8) {
     unsafe {
-        if a == 11 {
+        if a == 15 {
             SCREEN = SCR_LOCK;
             UNLOCK = 0;
             SHADE = 0;
@@ -292,7 +289,10 @@ fn handle_touch(now: u64) {
                 REGION = 0;
                 if SCREEN == SCR_LOCK {
                     REGION = 4;
-                } else if y < 74 && SHADE == 0 {
+                } else if SCREEN == SCR_HOME && SHADE > 0 {
+                    REGION = 5;
+                    SHADE0 = SHADE;
+                } else if SCREEN == SCR_HOME && y < 74 && SHADE == 0 {
                     REGION = 1;
                 } else if SCREEN == SCR_APP && x < 30 {
                     REGION = 3;
@@ -311,7 +311,15 @@ fn handle_touch(now: u64) {
                 let dy = TY - Y0;
                 let dt = now.saturating_sub(T0);
                 if REGION == 1 {
-                    SHADE = if dy > 240 { 820 } else { 0 };
+                    SHADE = if dy > 240 { ui::SHADE_MAX } else { 0 };
+                } else if REGION == 5 {
+                    if !MOVED && dt < 600 {
+                        shade_toggle(X0, Y0);
+                    } else if dy < -240 {
+                        SHADE = 0;
+                    } else {
+                        SHADE = ui::SHADE_MAX;
+                    }
                 } else if REGION == 3 {
                     if dx > 70 { go_home(); }
                 } else if REGION == 4 {
@@ -343,12 +351,14 @@ fn handle_touch(now: u64) {
             if REGION == 4 {
                 UNLOCK = (TY - Y0).min(0);
             } else if REGION == 1 {
-                SHADE = (TY - Y0).clamp(0, 820);
+                SHADE = (TY - Y0).clamp(0, ui::SHADE_MAX);
+            } else if REGION == 5 {
+                SHADE = (SHADE0 + (TY - Y0)).clamp(0, ui::SHADE_MAX);
             }
             if PRESSED >= 0 && ((TX - X0).abs() > 18 || (TY - Y0).abs() > 18) {
                 PRESSED = -1;
             }
-            if SCREEN == SCR_APP && APP == 9 { apps::touch_trail(TX, TY); }
+            if SCREEN == SCR_APP && APP == 14 { apps::touch_trail(TX, TY); }
         }
     }
 }
@@ -381,7 +391,7 @@ fn on_tap(x: i32, y: i32, now: u64) {
                 let r = apps::tap(APP, x, y, 0);
                 match r {
                     1 => go_home(),
-                    3 => { APP = 7; }
+                    3 => { APP = 12; }
                     4 => { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
                     5 => { toast("系统已挂起"); }
                     _ => {}
@@ -440,7 +450,7 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
         let animating = unsafe { ANIM_KIND != 0 };
         let live = unsafe {
             SCREEN == SCR_LOCK
-                || (SCREEN == SCR_APP && (APP == 0 || APP == 9 || APP == 5 || APP == 10))
+                || (SCREEN == SCR_APP && (APP == 0 || APP == 5 || APP == 7 || APP == 9 || APP == 14))
                 || (SCREEN == SCR_HOME && DOWN)
         };
         let due = s != second || animating || live;

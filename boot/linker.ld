@@ -7,6 +7,19 @@ ENTRY(_start)
 /* 加载基址：QEMU virt 为 0x40080000；树莓派构建时由 Makefile 用 sed 替换 */
 SECTIONS
 {
+    /* 引导栈放在镜像下面，别放 .bss 后面。
+       内核镜像要拷到 0x40200000，镜像一大（>1.8 MiB）就会盖到
+       "紧跟在 .bss 后面" 的那块栈，拷贝循环直接把自己跑崩。
+       0x40070000 在 QEMU virt 的 RAM 里，也在 .text 之下，永不重叠。 */
+    /* bootinfo 也躲开 0x40200000 那片内核落地区 */
+    . = 0x40060000;
+    .bootinfo : { KEEP(*(.bootinfo)) }
+
+    . = 0x40070000;
+    __stack_bottom = .;
+    . = . + 0x10000;          /* 64 KiB 引导栈 */
+    __stack_top = .;
+
     . = 0x40080000;
 
     .text : {
@@ -45,11 +58,6 @@ SECTIONS
     }
     . = ALIGN(16);
     __bss_end = .;
-
-    . = ALIGN(4096);
-    __stack_bottom = .;
-    . = . + 0x10000;          /* 64 KiB 引导栈 */
-    __stack_top = .;
 
     /DISCARD/ : {
         *(.comment)

@@ -316,19 +316,32 @@ pub fn glow(cx: i32, cy: i32, r: i32, c: u32, a: u32) {
 
 // ---------------- 文字 ----------------
 
-fn glyph_of(c: char) -> Option<(&'static [u8], i32)> {
+/// 字号档位：16 / 24 / 32 三套原生点阵，其它字号按最近档位缩放
+fn tier(size: i32) -> i32 {
+    if size >= 28 { 32 } else if size >= 20 { 24 } else { 16 }
+}
+
+fn glyph_of(c: char, t: i32) -> Option<(&'static [u8], i32, i32)> {
     if c.is_ascii() {
         let code = c as u8;
         if code >= crate::font::ASCII_FIRST && code <= crate::font::ASCII_LAST {
             let idx = (code - crate::font::ASCII_FIRST) as usize;
-            return Some((&font_ui::UI_ASCII[idx][..], 10));
+            return match t {
+                32 => Some((&crate::font::ASCII32[idx][..], 20, 32)),
+                24 => Some((&crate::font::ASCII24[idx][..], 16, 24)),
+                _ => Some((&font_ui::UI_ASCII[idx][..], 10, 16)),
+            };
         }
         return None;
     }
     let mut i = 0;
     while i < crate::font::CJK_CHARS.len() {
         if crate::font::CJK_CHARS[i] == c {
-            return Some((&crate::font::CJK_BITS[i][..], 16));
+            return match t {
+                32 => Some((&crate::font::CJK_BITS32[i][..], 32, 32)),
+                24 => Some((&crate::font::CJK_BITS24[i][..], 24, 24)),
+                _ => Some((&crate::font::CJK_BITS[i][..], 16, 16)),
+            };
         }
         i += 1;
     }
@@ -336,8 +349,8 @@ fn glyph_of(c: char) -> Option<(&'static [u8], i32)> {
 }
 
 #[inline]
-fn nib(bits: &[u8], gw: i32, x: i32, y: i32) -> u32 {
-    if x < 0 || y < 0 || x >= gw || y >= 16 { return 0; }
+fn nib(bits: &[u8], gw: i32, gh: i32, x: i32, y: i32) -> u32 {
+    if x < 0 || y < 0 || x >= gw || y >= gh { return 0; }
     let bpr = (gw / 2) as usize;
     let idx = y as usize * bpr + (x / 2) as usize;
     if idx >= bits.len() { return 0; }
@@ -346,12 +359,12 @@ fn nib(bits: &[u8], gw: i32, x: i32, y: i32) -> u32 {
     (v as u32) * 17
 }
 
-fn draw_glyph_scaled(x: i32, y: i32, bits: &[u8], gw: i32, size: i32, color: u32) {
-    let dw = size * gw / 16;
+fn draw_glyph_scaled(x: i32, y: i32, bits: &[u8], gw: i32, gh: i32, size: i32, color: u32) {
+    let dw = size * gw / gh;
     let dh = size;
     let mut dy = 0;
     while dy < dh {
-        let sy = dy * 16 * 256 / dh.max(1);
+        let sy = dy * gh * 256 / dh.max(1);
         let sy0 = sy >> 8;
         let fy = (sy & 0xff) as u32;
         let mut dx = 0;
@@ -359,10 +372,10 @@ fn draw_glyph_scaled(x: i32, y: i32, bits: &[u8], gw: i32, size: i32, color: u32
             let sx = dx * gw * 256 / dw.max(1);
             let sx0 = sx >> 8;
             let fx = (sx & 0xff) as u32;
-            let a00 = nib(bits, gw, sx0, sy0);
-            let a10 = nib(bits, gw, sx0 + 1, sy0);
-            let a01 = nib(bits, gw, sx0, sy0 + 1);
-            let a11 = nib(bits, gw, sx0 + 1, sy0 + 1);
+            let a00 = nib(bits, gw, gh, sx0, sy0);
+            let a10 = nib(bits, gw, gh, sx0 + 1, sy0);
+            let a01 = nib(bits, gw, gh, sx0, sy0 + 1);
+            let a11 = nib(bits, gw, gh, sx0 + 1, sy0 + 1);
             let top = a00 * (256 - fx) + a10 * fx;
             let bot = a01 * (256 - fx) + a11 * fx;
             let a = ((top * (256 - fy) + bot * fy) >> 16).min(255);
@@ -374,23 +387,50 @@ fn draw_glyph_scaled(x: i32, y: i32, bits: &[u8], gw: i32, size: i32, color: u32
 }
 
 /// 画一段文字，返回结束的 x 坐标。size 是字身高度（16 = 源点阵一像素对一像素）
+/// ASCII 比例字宽：返回 (墨迹左偏移, 推进宽度, 格子高)，均为该字号档的原生像素。
+/// 之前每个字符都按整格推进，英文看起来像等宽字体；改成按墨迹度量后，
+/// i/l 收窄、m/w 放宽，观感才接近真正的无衬线正文。
+#[inline]
+fn ascii_metric(code: u8, t: i32) -> (i32, i32, i32) {
+    let i = (code - crate::font::ASCII_FIRST) as usize;
+    match t {
+        32 => (crate::font::ASCII32_L[i] as i32, crate::font::ASCII32_ADV[i] as i32, 32),
+        24 => (crate::font::ASCII24_L[i] as i32, crate::font::ASCII24_ADV[i] as i32, 24),
+        _ => (font_ui::UI_L[i] as i32, font_ui::UI_ADV[i] as i32, 16),
+    }
+}
+
+#[inline]
+fn char_adv(ch: char, t: i32, size: i32) -> i32 {
+    if ch == ' ' { return (size * 5 / 16).max(3); }
+    if ch.is_ascii() {
+        let (_, adv, gh) = ascii_metric(ch as u8, t);
+        return (size * adv / gh).max(size * 5 / 16) + (size / 16).max(1);
+    }
+    size
+}
+
 pub fn text(x: i32, y: i32, s: &str, size: i32, color: u32) -> i32 {
     if size <= 0 { return x; }
     let mut cx = x;
+    let t = tier(size);
     for ch in s.chars() {
-        if ch == ' ' { cx += size * 10 / 16; continue; }
-        match glyph_of(ch) {
-            Some((bits, gw)) => {
-                if size <= 16 && sc(size) == size {
+        if ch == ' ' { cx += char_adv(' ', t, size); continue; }
+        match glyph_of(ch, t) {
+            Some((bits, gw, gh)) => {
+                let dx = if ch.is_ascii() {
+                    size * ascii_metric(ch as u8, t).0 / gh
+                } else { 0 };
+                if t == 16 && size <= 16 && sc(size) == size {
                     let mut tmp = [0u8; 4];
                     let st = ch.encode_utf8(&mut tmp);
-                    if cx >= 0 && y >= 0 {
-                        fb::draw_text_ui(cx as u32, y as u32, st, color);
+                    if cx - dx >= 0 && y >= 0 {
+                        fb::draw_text_ui((cx - dx) as u32, y as u32, st, color);
                     }
                 } else {
-                    draw_glyph_scaled(cx, y, bits, gw, size, color);
+                    draw_glyph_scaled(cx - dx, y, bits, gw, gh, size, color);
                 }
-                cx += size * gw / 16 + size.max(8) / 12;
+                cx += char_adv(ch, t, size);
             }
             None => { cx += size * 3 / 4; }
         }
@@ -400,10 +440,11 @@ pub fn text(x: i32, y: i32, s: &str, size: i32, color: u32) -> i32 {
 
 pub fn text_w(s: &str, size: i32) -> i32 {
     let mut w = 0;
+    let t = tier(size);
     for ch in s.chars() {
-        if ch == ' ' { w += size * 10 / 16; continue; }
-        let gw = if ch.is_ascii() { 10 } else { 16 };
-        w += size * gw / 16 + size.max(8) / 12;
+        if ch == ' ' { w += char_adv(' ', t, size); continue; }
+        if glyph_of(ch, t).is_none() { w += size * 3 / 4; continue; }
+        w += char_adv(ch, t, size);
     }
     w
 }
@@ -452,9 +493,14 @@ pub fn ease_io(t: u32) -> u32 {
 // ---------------- 矢量数字（大时钟用） ----------------
 
 /// 在 (x,y) 起、高 h 的位置画一个数字/冒号，返回结束 x
+/// 全局笔画权重（%），供细体大时钟临时调细；默认 9 与设计稿一致
+static mut SW_PCT: i32 = 9;
+pub fn stroke_pct(p: i32) { unsafe { SW_PCT = if p < 4 { 4 } else if p > 14 { 14 } else { p }; } }
+fn sw_pct() -> i32 { unsafe { SW_PCT } }
+
 pub fn digit(c: char, x: i32, y: i32, h: i32, color: u32) -> i32 {
     let u = h as f32 / 100.0;
-    let sw = (h * 9 / 100).max(2);
+    let sw = (h * sw_pct() / 100).max(2);
     let px = |v: f32| x + (v * u + 0.5) as i32;
     let py = |v: f32| y + (v * u + 0.5) as i32;
     match c {

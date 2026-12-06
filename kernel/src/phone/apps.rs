@@ -7,7 +7,7 @@ use super::paint::{self, text, text_c, text_r, text_w, H, W};
 use super::theme::{ACCENT, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use super::ui;
 
-pub const COUNT: usize = 17;
+pub const COUNT: usize = 18;
 /// 桌面只展示 16 个用户应用；开发者选项只能从设置进入（规范 10.5）
 pub const HOME_COUNT: i32 = 16;
 
@@ -29,7 +29,8 @@ pub fn meta(i: u8) -> (&'static str, u8) {
         13 => ("星语", icons::XING),
         14 => ("触控", icons::TOUCH),
         15 => ("锁屏", icons::LOCK),
-        _ => ("开发者", icons::TERM),
+        16 => ("开发者", icons::TERM),
+        _ => ("系统与更新", icons::UPDATE),
     }
 }
 
@@ -116,18 +117,26 @@ fn day_of_year(y: u32, mo: u32, d: u32) -> u32 {
 
 fn app_cal(dy: i32) {
     let (y, mo, d) = ui::ymd();
+    // 标题写全 年/月/日：以前 tw 里算了"年"的宽度却没画，屏幕上留了个说不清的空档
     let mut b = [0u8; 8];
-    let ys = paint::num_str(&mut b, y as u64, 1);
-    let tw = text_w(ys, 30) + text_w("年", 30);
-    text(W / 2 - (tw + text_w(ui::MONTH[(mo as usize - 1).min(11)], 30)) / 2, dy + 120, ys, 32, TEXT);
-    text(W / 2 - (tw + text_w(ui::MONTH[(mo as usize - 1).min(11)], 30)) / 2 + tw, dy + 120, ui::MONTH[(mo as usize - 1).min(11)], 32, TEXT);
-
+    let mut line = [0u8; 32];
+    let mut n = 0;
+    for &c in paint::num_str(&mut b, y as u64, 1).as_bytes() { line[n] = c; n += 1; }
+    for &c in "年".as_bytes() { line[n] = c; n += 1; }
+    let mut m2 = [0u8; 8];
+    for &c in paint::num_str(&mut m2, mo as u64, 1).as_bytes() { line[n] = c; n += 1; }
+    for &c in "月".as_bytes() { line[n] = c; n += 1; }
+    let mut d2 = [0u8; 8];
+    for &c in paint::num_str(&mut d2, d as u64, 1).as_bytes() { line[n] = c; n += 1; }
+    for &c in "日".as_bytes() { line[n] = c; n += 1; }
+    let title = core::str::from_utf8(&line[..n]).unwrap_or("-");
+    text_c(W / 2, dy + 120, title, 32, TEXT);
     let wd = ["日", "一", "二", "三", "四", "五", "六"];
     let cw = 96;
     let x0 = (W - cw * 7) / 2;
     let mut i = 0;
     while i < 7 {
-        text_c(x0 + cw * i + cw / 2, dy + 190, wd[i as usize], 16, TEXT3);
+        text_c(x0 + cw * i + cw / 2, dy + 200, wd[i as usize], 16, TEXT3);
         i += 1;
     }
     let first = ui::weekday(y, mo, 1) as i32;
@@ -140,7 +149,7 @@ fn app_cal(dy: i32) {
             let idx = row * 7 + col;
             if idx >= first && day <= total {
                 let cx = x0 + col * cw + cw / 2;
-                let cy = dy + 260 + row * 92;
+                let cy = dy + 268 + row * 92;
                 if day == d as i32 {
                     paint::circle(cx, cy, 32, ACCENT);
                     let ds = paint::num_str(&mut b, day as u64, 1);
@@ -353,110 +362,218 @@ fn calc_hit(x: i32, y: i32, dy: i32) {
 }
 
 // ---------------- 3 设置 ----------------
+//
+// 结构参考现代 Android 设置（分组卡片 + 左侧圆形徽标 + 右侧当前值/开关 + 箭头），
+// 但配色不照搬：徽标用本系统的低饱和色相，卡片仍是深玻璃 + 1px 发丝边。
+// 每行有稳定 ID（= 数组下标），标题、副标题、当前值、控件类型齐全（规范 10.1）。
 
-const SET_RH: i32 = 100;
-const SET_TITLE: [&str; 4] = ["连接", "安全与权限", "个性化", "系统"];
-const SET_CNT: [i32; 4] = [2, 2, 1, 2];
-// 规范 10.1：设置项必须有稳定 ID、标题、副标题、当前值、控件类型。
-// 行号即 ID（0..6），开发者选项只有在关于页连点版本号后出现（规范 8.6 / 10.5）。
-const SET_ROWS: [(&str, &str, u8); 7] = [
-    ("无线网络", "virtio-net · DHCP", icons::WIFI),
-    ("移动数据", "模拟蜂窝 · 计费演示", icons::DATA),
-    ("权限中心", "6 个应用 · 24 项授权", icons::SHIELD),
-    ("类 root 权限", "终端直通内核 ABI", icons::POWER),
-    ("壁纸", "四套深空配色", icons::XING),
-    ("关于本机", "Aster Phone 1.1", icons::ABOUT),
-    ("开发者选项", "已解锁 · 调试与诊断", icons::TERM),
+const SET_RH: i32 = 88;
+const SET_PAD: i32 = 28;
+const SET_LABEL_H: i32 = 44;
+const SET_GAP: i32 = 18;
+
+const R_NONE: u8 = 0;
+const R_VALUE: u8 = 1;
+const R_SWITCH: u8 = 2;
+
+struct SetIt {
+    icon: u8,
+    hue: u32,
+    title: &'static str,
+    sub: &'static str,
+    val: &'static str,
+    vcol: u32,
+    right: u8,
+    act: u8,
+}
+
+const SET_G: [(&str, &[SetIt]); 4] = [
+    ("连接", &[
+        SetIt { icon: icons::WIFI, hue: ACCENT, title: "无线网络", sub: "virtio-net · DHCP", val: "已连接", vcol: GREEN, right: R_VALUE, act: 9 },
+        SetIt { icon: icons::BLUETOOTH, hue: PINK, title: "蓝牙", sub: "无适配器 · 仅占位", val: "未启用", vcol: TEXT3, right: R_VALUE, act: 0 },
+        SetIt { icon: icons::DATA, hue: GREEN, title: "移动数据", sub: "模拟蜂窝 · 计费演示", val: "", vcol: TEXT3, right: R_SWITCH, act: 2 },
+    ]),
+    ("显示与声音", &[
+        SetIt { icon: icons::XING, hue: ACCENT, title: "桌面和壁纸", sub: "四套深空配色", val: "深空", vcol: TEXT2, right: R_VALUE, act: 4 },
+        SetIt { icon: icons::BRIGHT, hue: AMBER, title: "显示和亮度", sub: "手动亮度 · 无环境光传感器", val: "手动", vcol: TEXT2, right: R_VALUE, act: 0 },
+        SetIt { icon: icons::VOL, hue: PINK, title: "声音和振动", sub: "仅界面音效占位", val: "占位", vcol: TEXT3, right: R_VALUE, act: 0 },
+    ]),
+    ("安全与隐私", &[
+        SetIt { icon: icons::SHIELD, hue: GREEN, title: "权限中心", sub: "6 个应用 · 24 项授权", val: "已授权", vcol: GREEN, right: R_VALUE, act: 10 },
+        SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全", sub: "AVP + EX3 已校验", val: "已校验", vcol: GREEN, right: R_VALUE, act: 3 },
+    ]),
+    ("系统", &[
+        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.1.5", vcol: TEXT2, right: R_VALUE, act: 8 },
+        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.1.5", vcol: TEXT2, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::TERM, hue: AMBER, title: "开发者选项", sub: "已解锁 · 调试与诊断", val: "已解锁", vcol: AMBER, right: R_VALUE, act: 7 },
+    ]),
 ];
 
-fn set_panel_top(dy: i32, g: i32) -> i32 {
-    let mut y = dy + 118;
+fn set_cnt(g: usize) -> i32 {
+    let mut n = SET_G[g].1.len() as i32;
+    // 「系统」组里的开发者选项只在关于页连点版本号后出现（规范 10.5）
+    if g == 3 && !super::dev_on() { n -= 1; }
+    n
+}
+
+fn set_group_y(dy: i32, g: usize) -> i32 {
+    let mut y = dy + 206;
     let mut i = 0;
     while i < g {
-        y += SET_CNT[i as usize] * SET_RH + 78;
+        y += SET_LABEL_H + set_cnt(i) * SET_RH + SET_GAP;
         i += 1;
     }
-    y + 4
+    y
 }
 
-fn set_row_y(dy: i32, i: i32) -> i32 {
-    if i < 2 { set_panel_top(dy, 0) + i * SET_RH }
-    else if i < 4 { set_panel_top(dy, 1) + (i - 2) * SET_RH }
-    else if i == 4 { set_panel_top(dy, 2) }
-    else { set_panel_top(dy, 3) + (i - 5) * SET_RH }
+fn set_row_y(dy: i32, g: usize, i: i32) -> i32 {
+    set_group_y(dy, g) + SET_LABEL_H + i * SET_RH
 }
 
-fn set_group(dy: i32, g: i32, from: i32) {
-    let label_y = set_panel_top(dy, g) - 44;
-    text(40, label_y, SET_TITLE[g as usize], 16, TEXT3);
-    let top = set_panel_top(dy, g);
-    // 「系统」组的开发者选项只在解锁后出现（规范 10.5：默认不暴露调试入口）
-    let mut cnt = SET_CNT[g as usize];
-    if g == 3 && !super::dev_on() { cnt = 1; }
-    pages::card(28, top, W - 56, cnt * SET_RH, 30);
-    let mut i = 0;
-    while i < cnt {
-        let y = top + i * SET_RH;
-        if i > 0 {
-            paint::rect_a(112, y, W - 56 - 84, 1, 0xFFFFFF, 12);
-        }
-        let idx0 = from + i;
-        if idx0 == 6 && !super::dev_on() { break; }
-        let r = SET_ROWS[idx0 as usize];
-        icons::draw(r.2, 46, y + (SET_RH - 36) / 2, 36, ACCENT);
-        text(104, y + 22, r.0, 24, TEXT);
-        text(104, y + 58, r.1, 16, TEXT3);
-        let idx = from + i;
-        match idx {
-            1 => {
-                let on = super::data_on();
-                pages::switch(W - 108, y + SET_RH / 2 - 21, on);
-            }
-            3 => {
-                let on = pages::root_enabled();
-                pages::switch(W - 108, y + SET_RH / 2 - 21, on);
-            }
-            6 => {
-                text_r(W - 76, y + 30, "已解锁", 16, AMBER);
-                icons::draw(icons::CHEV, W - 54, y + 34, 28, TEXT3);
-            }
-            4 => {
-                let names = ["深空", "极光", "暮色", "石墨"];
-                text_r(W - 76, y + 30, names[super::wall_index() % 4], 24, TEXT2);
-                icons::draw(icons::CHEV, W - 54, y + 34, 28, TEXT3);
-            }
-            _ => {
-                icons::draw(icons::CHEV, W - 54, y + 34, 28, TEXT3);
-            }
-        }
-        i += 1;
-    }
+/// 圆形徽标：低饱和填充 + 同色线稿图标（不是照搬 Android 的高饱和色块）
+fn set_badge(cx: i32, cy: i32, icon: u8, hue: u32) {
+    paint::circle(cx, cy, 30, paint::mix(0x0B1018, hue, 64));
+    paint::ring(cx, cy, 30, 1, paint::mix(0x0B1018, hue, 96));
+    icons::draw(icon, cx - 16, cy - 16, 32, paint::mix(hue, 0xFFFFFF, 150));
 }
 
 fn app_settings(dy: i32) {
-    set_group(dy, 0, 0);
-    set_group(dy, 1, 2);
-    set_group(dy, 2, 4);
-    set_group(dy, 3, 5);
-    text_c(W / 2, dy + 1180, "Aster Phone 1.1 · Rust no_std · 无定工作室", 16, TEXT3);
-    text_c(W / 2, dy + 1210, "720x1560 · virtio-gpu · 纯 CPU 光栅", 16, TEXT3);
+    // 搜索条（本内核无输入法，明确标注占位，不装作能用）
+    let sy = dy + 112;
+    paint::rrect(SET_PAD, sy, W - SET_PAD * 2, 76, 38, 0x121826);
+    super::glass::edge(SET_PAD, sy, W - SET_PAD * 2, 76, 38, 10);
+    icons::draw(icons::SEARCH, SET_PAD + 26, sy + 22, 30, TEXT3);
+    text(SET_PAD + 68, sy + 24, "搜索设置项", 24, TEXT3);
+    text_r(W - SET_PAD - 24, sy + 30, "占位 · 无输入法", 16, paint::mix(0x121826, TEXT3, 190));
+
+    let mut g = 0;
+    while g < 4 {
+        let y0 = set_group_y(dy, g);
+        text(SET_PAD + 4, y0 + 8, SET_G[g].0, 16, TEXT3);
+        let cnt = set_cnt(g);
+        pages::card(SET_PAD, y0 + SET_LABEL_H - 6, W - SET_PAD * 2, cnt * SET_RH, 30);
+        let mut i = 0;
+        while i < cnt {
+            let y = set_row_y(dy, g, i);
+            if i > 0 {
+                paint::rect_a(SET_PAD + 88, y, W - SET_PAD * 2 - 88, 1, 0xFFFFFF, 10);
+            }
+            let it = &SET_G[g].1[i as usize];
+            set_badge(SET_PAD + 46, y + SET_RH / 2, it.icon, it.hue);
+            text(SET_PAD + 92, y + 16, it.title, 24, TEXT);
+            text(SET_PAD + 92, y + 52, it.sub, 16, TEXT3);
+            match it.right {
+                R_SWITCH => {
+                    let on = super::data_on();
+                    pages::switch(W - SET_PAD - 92, y + SET_RH / 2 - 21, on);
+                }
+                _ => {
+                    let col = it.vcol;
+                    let v = if it.act == 4 {
+                        let names = ["深空", "极光", "暮色", "石墨"];
+                        names[super::wall_index() % 4]
+                    } else { it.val };
+                    text_r(W - SET_PAD - 44, y + 30, v, 16, col);
+                    icons::draw(icons::CHEV, W - SET_PAD - 32, y + 30, 28, TEXT3);
+                }
+            }
+            i += 1;
+        }
+        g += 1;
+    }
+    text_c(W / 2, dy + 1432, "Aster Phone 1.1.5 · Rust no_std · 无定工作室", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
-    let mut i = 0;
-    while i < 7 {
-        let yy = set_row_y(dy, i);
-        if y >= yy && y < yy + SET_RH {
-            match i {
-                0 => { return 12; }
-                1 => { super::toggle_data(); }
-                2 => { return 13; }
-                3 => { pages::root_toggle(); }
-                4 => { super::cycle_wall(); }
-                5 => { return 3; }
-                _ => { return 7; }
+    // 搜索条：明确不做输入，点了只回一个空动作
+    if y >= dy + 112 && y < dy + 188 { return 0; }
+    let mut g = 0;
+    while g < 4 {
+        let cnt = set_cnt(g);
+        let mut i = 0;
+        while i < cnt {
+            let yy = set_row_y(dy, g, i);
+            if y >= yy && y < yy + SET_RH {
+                let it = &SET_G[g].1[i as usize];
+                if it.act == 2 { super::toggle_data(); return 6; }
+                if it.act == 4 { super::cycle_wall(); return 6; }
+                return it.act;
             }
-            return 6;
+            i += 1;
+        }
+        g += 1;
+    }
+    0
+}
+
+// ---------------- 17 系统与更新 ----------------
+
+const SU_RH: i32 = 100;
+
+fn app_sysupd(dy: i32) {
+    let rows: [(&str, &str, u8, u32, &str); 5] = [
+        ("软件更新", "1.1.5 · A/B 双槽", icons::UPDATE, ACCENT, "1.1.5"),
+        ("语言和输入法", "简体中文 · 无第三方输入法", icons::TERM, PINK, "zh-CN"),
+        ("日期和时间", "系统时钟 · UTC+8", icons::CLOCK, GREEN, "UTC+8"),
+        ("重置", "未实现 · 不提供一键清空", icons::POWER, AMBER, "—"),
+        ("开发者选项", "连点关于页版本号解锁", icons::TERM, AMBER, "已解锁"),
+    ];
+    let mut cnt = 5;
+    if !super::dev_on() { cnt = 4; }
+    pages::card(SET_PAD, dy + 132, W - SET_PAD * 2, cnt * SU_RH, 30);
+    let (h, m, _) = ui::hhmmss();
+    let mut i = 0;
+    while i < cnt {
+        let y = dy + 132 + i * SU_RH;
+        if i > 0 { paint::rect_a(SET_PAD + 88, y, W - SET_PAD * 2 - 88, 1, 0xFFFFFF, 10); }
+        let r = rows[i as usize];
+        set_badge(SET_PAD + 46, y + SU_RH / 2, r.2, r.3);
+        text(SET_PAD + 92, y + 24, r.0, 24, TEXT);
+        text(SET_PAD + 92, y + 60, r.1, 16, TEXT3);
+        text_r(W - SET_PAD - 44, y + 40, r.4, 16, TEXT2);
+        icons::draw(icons::CHEV, W - SET_PAD - 32, y + 36, 28, TEXT3);
+        i += 1;
+    }
+    // 真实时间单独一行，避免把占位文案写成"实时"
+    let (yy, mo, dd) = ui::ymd();
+    let mut b = [0u8; 8];
+    let bs = paint::num_str(&mut b, yy as u64, 1);
+    let mut c = [0u8; 8];
+    let cs = paint::num_str(&mut c, mo as u64, 1);
+    let mut d2 = [0u8; 8];
+    let ds = paint::num_str(&mut d2, dd as u64, 1);
+    let mut hs = [0u8; 8];
+    let hstr = paint::num_str(&mut hs, h as u64, 2);
+    let mut ms = [0u8; 8];
+    let mstr = paint::num_str(&mut ms, m as u64, 2);
+    let mut line = [0u8; 48];
+    let mut n = 0;
+    for &p in bs.as_bytes() { line[n] = p; n += 1; }
+    for &p in "年".as_bytes() { line[n] = p; n += 1; }
+    for &p in cs.as_bytes() { line[n] = p; n += 1; }
+    for &p in "月".as_bytes() { line[n] = p; n += 1; }
+    for &p in ds.as_bytes() { line[n] = p; n += 1; }
+    for &p in "日 ".as_bytes() { line[n] = p; n += 1; }
+    for &p in hstr.as_bytes() { line[n] = p; n += 1; }
+    line[n] = b':'; n += 1;
+    for &p in mstr.as_bytes() { line[n] = p; n += 1; }
+    let s = core::str::from_utf8(&line[..n]).unwrap_or("-");
+    text(SET_PAD + 4, dy + 132 + cnt * SU_RH + 42, "系统时钟（真实）", 16, TEXT3);
+    text(SET_PAD + 4, dy + 132 + cnt * SU_RH + 74, s, 32, TEXT);
+}
+
+fn sysupd_hit(_x: i32, y: i32, dy: i32) -> u8 {
+    let mut cnt = 5;
+    if !super::dev_on() { cnt = 4; }
+    let mut i = 0;
+    while i < cnt {
+        let yy = dy + 132 + i * SU_RH;
+        if y >= yy && y < yy + SU_RH {
+            return match i {
+                0 => 11,
+                4 => 7,
+                _ => 6,
+            };
         }
         i += 1;
     }
@@ -962,6 +1079,7 @@ pub fn draw(id: u8, dy: i32) {
         13 => app_xing(dy),
         14 => app_touch(dy),
         16 => pages::app_dev(dy),
+        17 => app_sysupd(dy),
         _ => {}
     }
 }
@@ -978,6 +1096,7 @@ pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
         10 => pages::perm_hit(x, y, dy),
         11 => pages::update_hit(x, y, dy),
         16 => pages::dev_hit(x, y, dy),
+        17 => sysupd_hit(x, y, dy),
         12 => {
             if y > dy + 300 && y < dy + 350 {
                 if super::dev_tap() { return 6; }

@@ -13,7 +13,7 @@ use crate::{pkgidx, update};
 
 pub fn card(x: i32, y: i32, w: i32, h: i32, r: i32) {
     super::glass::glass(x, y, w, h, r, 150);
-    super::glass::edge(x, y, w, h, r, 22);
+    super::glass::edge(x, y, w, h, r, 14);
 }
 
 pub fn pill(x: i32, y: i32, w: i32, h: i32, label: &str, active: bool) {

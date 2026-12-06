@@ -26,7 +26,7 @@
 - **真·毛玻璃**：`phone/glass.rs` 用 96×208 的离屏缓存做**预模糊**（对壁纸解析式取色 + 两遍 7 抽样盒式模糊），
   画面板时逐行采样、再叠 1px 上亮下暗的发丝边。因为模糊是预先算好的，整屏玻璃面板刷新不掉帧。
   16px 竖条纹的坑也在这里解决的：横向改用面板中心单色，不再逐列采样。
-- **字体与留白**：`tools/genfont.py` 生成三档点阵（16 / 24 / 32px），英文走 Liberation Sans，
+- **字体与留白**：`tools/genfont.py` 生成三档点阵（16 / 24 / 32px），英文走 Inter，
   中文 16px 用 Noto Sans CJK Regular、24/32px 用 Light。**ASCII 改成比例字宽**——
   用每字墨迹左右边界算推进宽度，`i/l` 收窄、`m/w` 放宽，不再是等宽观感。
   锁屏大钟是矢量描边数字，笔画权重 6%（细体），而不是位图放大。
@@ -45,7 +45,11 @@
 |---|---|
 | ![about](docs/shots/14-about.jpg) | ![dev](docs/shots/16-dev.jpg) |
 
-全部 15 张截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成。
+| 系统与更新（真实时钟） | 日历（完整年月日） |
+|---|---|
+| ![sysupd](docs/shots/17-sysupd.jpg) | ![cal](docs/shots/12-cal.jpg) |
+
+全部 17 张截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成。
 
 ## 它可以做什么
 
@@ -75,10 +79,10 @@
 
 | 文件 | 说明 |
 |---|---|
-| `aster-os-1.1.4.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
-| `aster-os-1.1.4-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.4.elf` 可验证"引导器读盘 → 验签 → 启动" |
-| `aster-boot-1.1.4.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
-| `aster-boot-disk-1.1.4.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
+| `aster-os-1.1.5.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
+| `aster-os-1.1.5-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.5.elf` 可验证"引导器读盘 → 验签 → 启动" |
+| `aster-boot-1.1.5.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
+| `aster-boot-disk-1.1.5.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
 
 ```bash
 sh tools/mkrelease-phone.sh 1.1.1     # 重新打包 ISO + IMG
@@ -141,13 +145,29 @@ QEMU 6.2 的 HMP 没有 `input-send-event`，触摸必须走 QMP：`tools/phone-
 
 事件分发本身不看能力位图：`mouse_event` 直接处理 `EV_ABS`/`EV_REL`/`EV_KEY`，所以位图错误只影响日志，不影响触摸。判断指针设备靠 `EV_ABS|EV_REL` 位图，读不到时退回设备名匹配（`Tabl`/`Mous`），这条兜底一直有效。
 
+## 设置页结构（1.1.5）
+
+设置页不再是"一列菜单"，改成**分组卡片**：组标题 + 卡片内若干行，每行左侧圆形徽标（低饱和同色填充，不用安卓那种高饱和色块）、中间标题与副标题、右侧当前值/开关 + 箭头。
+
+- 数据驱动：`struct SetIt { icon, hue, title, sub, val, vcol, right }` + `SET_G: [(&str, &[SetIt]); 4]`，加一行只改数组，不动绘制。
+- 四组：连接（无线网络 / 蓝牙 / 移动数据）、显示与声音（桌面和壁纸 / 显示和亮度 / 声音和振动）、安全与隐私（权限中心 / 安全）、系统（系统与更新 / 关于手机）。
+- 右侧值按语义着色：连接、授权、校验 → 绿；占位 → 灰；版本类 → 普通文字色（"已连接"绿、"Aster 1.1.5" 不绿，避免把版本号当成状态成功）。
+- 新增 17 号页「系统与更新」：软件更新 / 语言和输入法 / 日期和时间 / 重置 / 开发者选项，底部单独一行**真实系统时钟**（防止把静态文案当成能跑的时间服务）。
+- 搜索条是**占位**，右侧直接写"占位 · 无输入法"——本版没有输入法框架，不做一个点了没反应的假输入框。
+
+版式借了安卓设置的分组节奏，配色、徽标画法、字号层级全部按 Aster 自己的深空主题重画，没有照搬。
+
+## 日历（1.1.5）
+
+标题从"12月6日"补成完整 `2026年12月6日`（原代码算了"年"的宽度却没画"年"，屏上留了个说不清的空档）；星期几放在底部信息卡里用大字号呈现，避免和星期表头挤在一行。
+
 ## 在 Termux / 手机上跑（VNC）
 
 Termux 里不需要 ISO，也不需要 root 挂载：直接下内核 ELF 就行。
 
 ```bash
 pkg install qemu-system-aarch64-headless
-# 从 Release 下 aster-boot-1.1.4.elf 到当前目录
+# 从 Release 下 aster-boot-1.1.5.elf 到当前目录
 sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /path/to/elf
 # 手机装任意 VNC 客户端，连 127.0.0.1:5901
 ```
@@ -158,7 +178,7 @@ sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /pat
 从数据盘启动（引导器读 `kernel.0..n` → L1/L2/L3 验签 → 跳 EL1）：
 
 ```bash
-sh tools/termux-phone.sh --disk aster-os-1.1.4-virt.img
+sh tools/termux-phone.sh --disk aster-os-1.1.5-virt.img
 ```
 
 **两个常踩的坑**（黑屏、只显示 `Guest has not initialized the display (yet)` 基本都是这两条）：
@@ -166,8 +186,8 @@ sh tools/termux-phone.sh --disk aster-os-1.1.4-virt.img
 | 现象 | 原因 | 正确做法 |
 |---|---|---|
 | 屏幕一直 `Guest has not initialized the display` | 用了 `-device virtio-gpu-pci` | Aster 驱动的是 **virtio-mmio**，必须 `-device virtio-gpu-device` |
-| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.4.elf` |
-| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.4.elf` |
+| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.5.elf` |
+| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.5.elf` |
 | 有画面但没触摸 | 漏了 `-device virtio-tablet-device` | 触摸走 tablet 绝对坐标 |
 
 ## 结构

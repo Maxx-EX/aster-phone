@@ -418,6 +418,10 @@ fn on_tap(x: i32, y: i32, now: u64) {
                     4 => { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
                     5 => { toast("系统已挂起"); }
                     7 => { APP = 16; }
+                    8 => { APP = 17; }
+                    9 => { APP = 9; }
+                    10 => { APP = 10; }
+                    11 => { APP = 11; }
                     _ => {}
                 }
             }

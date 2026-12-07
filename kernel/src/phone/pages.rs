@@ -685,7 +685,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.1.8 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.1.9 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

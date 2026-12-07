@@ -62,6 +62,12 @@ static mut LIFE: [u8; apps::COUNT] = [0; apps::COUNT]; // 0 停止 1 后台 2 �
 // 危险操作二次确认：1 重启 2 关机
 static mut CONFIRM: u8 = 0;
 
+// 返回栈（规范二.6/二.9：子页面跳转入栈，返回弹栈回父页面）
+// 只记录「从哪个应用进入当前应用」的层级；不保存帧缩略图，也不做崩溃恢复。
+const BACK_MAX: usize = 8;
+static mut BACK: [u8; BACK_MAX] = [0; BACK_MAX];
+static mut BACK_N: usize = 0;
+
 pub fn recent_count() -> usize { unsafe { RECENT_N } }
 pub fn recent_app(i: usize) -> u8 { unsafe { RECENT[i % RECENT_MAX] } }
 pub fn life_state(id: u8) -> u8 { unsafe { LIFE[id as usize] } }
@@ -181,6 +187,7 @@ pub fn shell_cmd(a: &str) -> bool {
                     SCREEN = SCR_APP;
                     ANIM_KIND = 0;
                     SHADE = 0;
+                    BACK_N = 0;
                     apps::set_kb(n == 4);
                     return true;
                 }
@@ -447,6 +454,7 @@ fn open_app(a: u8) {
             SHADE = 0;
             return;
         }
+        back_clear();
         APP = a;
         SCREEN = SCR_APP;
         ANIM_KIND = 1;
@@ -470,6 +478,41 @@ fn go_home() {
             ANIM_DUR = 220;
             apps::set_kb(false);
             LIFE[APP as usize] = 1; // 回到桌面 = 进后台，状态暂存内存
+        }
+        back_clear();
+    }
+}
+
+fn back_clear() { unsafe { BACK_N = 0; } }
+
+/// 应用内跳转子页面：把当前应用压入返回栈，再切到目标页。
+fn navigate(a: u8) {
+    unsafe {
+        let prev = APP;
+        if BACK_N < BACK_MAX { BACK[BACK_N] = prev; BACK_N += 1; }
+        APP = a;
+        LIFE[prev as usize] = 1;
+        LIFE[a as usize] = 2;
+        apps::set_kb(a == 4);
+    }
+}
+
+/// 返回：栈非空则弹栈回到父页面；栈空才回桌面。
+fn go_back(now: u64) {
+    unsafe {
+        if BACK_N > 0 {
+            BACK_N -= 1;
+            let prev = BACK[BACK_N];
+            let cur = APP;
+            APP = prev;
+            LIFE[cur as usize] = 1;
+            LIFE[prev as usize] = 2;
+            apps::set_kb(prev == 4);
+            ANIM_KIND = 1;
+            ANIM_T0 = now;
+            ANIM_DUR = 200;
+        } else {
+            go_home();
         }
     }
 }
@@ -594,15 +637,15 @@ fn on_tap(x: i32, y: i32, now: u64) {
             _ => {
                 let r = apps::tap(APP, x, y, 0);
                 match r {
-                    1 => go_home(),
-                    3 => { APP = 12; }
+                    1 => go_back(now),
+                    3 => navigate(12),
                     4 => { unsafe { CONFIRM = 1; } }
                     5 => { unsafe { CONFIRM = 2; } }
-                    7 => { APP = 16; }
-                    8 => { APP = 17; }
-                    9 => { APP = 9; }
-                    10 => { APP = 10; }
-                    11 => { APP = 11; }
+                    7 => navigate(16),
+                    8 => navigate(17),
+                    9 => navigate(9),
+                    10 => navigate(10),
+                    11 => navigate(11),
                     _ => {}
                 }
             }

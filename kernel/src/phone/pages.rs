@@ -6,7 +6,7 @@
 
 use super::icons;
 use super::paint::{self, text, text_c, text_r, text_w, H, W};
-use super::theme::{ACCENT, GREEN, PINK, TEXT, TEXT2, TEXT3};
+use super::theme::{ACCENT, ACCENT_DEEP, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use crate::{pkgidx, update};
 
 // ---------------- 通用构件 ----------------
@@ -158,7 +158,7 @@ pub fn app_store(dy: i32) {
     text(28, y0, "本地索引 · 310 个占位条目（未签名，非真实软件）", 16, TEXT3);
     // 三个页签
     let tw = (W - 56 - 20) / 3;
-    let labels = ["原生包", "已安装", "安卓包"];
+    let labels = ["原生包", "ASP 包", "安卓包"];
     let mut i = 0;
     while i < 3 {
         pill(28 + i * (tw + 10), y0 + 32, tw, 56, labels[i as usize], unsafe { ST_TAB } == i);
@@ -192,28 +192,35 @@ pub fn app_store(dy: i32) {
         text_c(W / 2, list_y + 3 * (rh + 10) + 24, "APK 走 zip+inflate 解包 → DEX 解释执行", 16, TEXT3);
         text_c(W / 2, list_y + 3 * (rh + 10) + 52, "不是 Android 运行时：只兼容最小 AOSP 子集", 16, TEXT3);
     } else if tab == 1 {
-        // 已安装列表
-        let mut shown = 0i32;
-        let mut idx = 0usize;
-        let mut k = 0i32;
-        while idx < pkgidx::NPKG && k < ST_ROWS {
-            if unsafe { ST_INST[idx] } != 0 {
-                let ry = list_y + k * (rh + 10);
-                card(24, ry, W - 48, rh, 26);
-                icons::draw(icons::STORE, 40, ry + 28, 44, GREEN);
-                let p = &pkgidx::PKGS[idx];
-                text(100, ry + 24, p.name, 24, TEXT);
-                text(100, ry + 62, p.desc, 16, TEXT3);
-                btn(W - 168, ry + 30, 132, 52, "卸载", false);
-                k += 1;
-                shown += 1;
+        // ASP1 注册表：真实解析 / 载荷校验 / 登记的包
+        let n = super::asp_count() as i32;
+        let mut k = 0;
+        while k < n && k < ST_ROWS {
+            let info = super::asp_get(k as usize).unwrap();
+            let ry = list_y + k * (rh + 10);
+            card(24, ry, W - 48, rh, 26);
+            icons::draw(icons::INSTALL, 40, ry + 28, 44, ACCENT);
+            text(100, ry + 18, crate::asp::title_str(&info), 24, TEXT);
+            text(100, ry + 52, crate::asp::id_str(&info), 16, TEXT3);
+            text_r(W - 188, ry + 52, crate::asp::cat_label(info.cat), 16, TEXT3);
+            let mut sh = [0u8; 9];
+            let shs = sha4(&mut sh, info.sha);
+            let sig = if info.signed { "已签名槽" } else { "未签名" };
+            text(100, ry + 84, shs, 16, if info.signed { GREEN } else { TEXT3 });
+            text(100 + text_w(shs, 16) + 12, ry + 84, sig, 16, if info.signed { GREEN } else { TEXT3 });
+            if info.staged {
+                text_r(W - 188, ry + 84, "预置", 16, ACCENT_DEEP);
             }
-            idx += 1;
+            btn(W - 168, ry + 30, 132, 52, "卸载", false);
+            k += 1;
         }
-        if shown == 0 {
-            text_c(W / 2, list_y + 80, "还没有安装任何包", 24, TEXT2);
-            text_c(W / 2, list_y + 120, "去「原生包」页装一个试试", 16, TEXT3);
+        if n == 0 {
+            text_c(W / 2, list_y + 80, "注册表为空", 24, TEXT2);
+            text_c(W / 2, list_y + 120, "点下方按钮装入内置示例包", 16, TEXT3);
         }
+        let by = list_y + ST_ROWS * (rh + 10) + 16;
+        btn(24, by, W - 48, 64, "装入内置示例包", true);
+        text_c(W / 2, by + 92, "签名链校验未接入：未签名包只标完整性通过，不标可信", 16, TEXT3);
     } else {
         // 原生包分页
         let page = unsafe { ST_PAGE };
@@ -320,26 +327,26 @@ pub fn store_hit(x: i32, y: i32, dy: i32) -> u8 {
             k += 1;
         }
     } else {
-        let page = unsafe { ST_PAGE };
+        // ASP 注册表：行内卸载 + 底部装入示例
+        let n = super::asp_count() as i32;
         let mut k = 0;
-        let mut idx = 0usize;
-        let mut shown = 0;
-        while idx < pkgidx::NPKG && shown < ST_ROWS {
-            if unsafe { ST_INST[idx] } != 0 {
-                let ry = list_y + shown * (rh + 10);
-                if y >= ry + 24 && y < ry + 92 && x > W - 180 {
-                    unsafe { ST_INST[idx] = 0 };
-                    super::toast("已卸载");
-                    return 6;
-                }
-                shown += 1;
+        while k < n && k < ST_ROWS {
+            let ry = list_y + k * (rh + 10);
+            if y >= ry + 24 && y < ry + 92 && x >= W - 168 && x <= W - 36 {
+                super::asp_uninstall(k as usize);
+                super::toast("已卸载 ASP 包");
+                return 6;
             }
-            idx += 1;
+            k += 1;
         }
-        let _ = page;
-        let _ = k;
-        k = 0;
-        while k < 0 { k += 1; }
+        let by = list_y + ST_ROWS * (rh + 10) + 16;
+        if y >= by && y < by + 64 && x >= 24 && x < W - 24 {
+            match super::asp_install_sample() {
+                Ok(()) => super::toast("示例包已校验登记"),
+                Err(e) => super::toast(e),
+            }
+            return 6;
+        }
     }
     // 翻页
     let fy = dy + 1300;
@@ -470,6 +477,18 @@ fn fmt_ip(buf: &mut [u8; 24], ip: [u8; 4]) -> &str {
 fn hexd(v: u8, up: bool) -> u8 {
     let d = v & 0xF;
     if d < 10 { b'0' + d } else if up { b'A' + d - 10 } else { b'a' + d - 10 }
+}
+
+/// 取 SHA-256 前 4 字节的 8 位十六进制前缀（buf 至少 9 字节）。
+fn sha4(buf: &mut [u8; 9], sha: [u8; 32]) -> &str {
+    let mut i = 0;
+    while i < 4 {
+        buf[i * 2] = hexd(sha[i] >> 4, true);
+        buf[i * 2 + 1] = hexd(sha[i], true);
+        i += 1;
+    }
+    buf[8] = 0;
+    core::str::from_utf8(&buf[..8]).unwrap_or("????????")
 }
 
 fn fmt_mac(buf: &mut [u8; 18], m: [u8; 6]) -> &str {
@@ -666,7 +685,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.1.7 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.1.8 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

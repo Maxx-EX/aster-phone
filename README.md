@@ -3,7 +3,7 @@
 把 [Aster OS](https://github.com/Maxx-EX/aster-os) 从 1024×768 的桌面改造成一台**竖屏、可触摸的手机系统**：
 720×1560（19.5:9）真实帧缓冲、完整开机流程、锁屏上滑解锁、4×4 桌面与 Dock、可拖拽的控制中心、
 白瓷超椭圆图标、5 个新系统页（安卓容器 / 商店 / 网络 / 权限 / 更新）与重构后的设置页。
-**1.1.7**：拨号盘与基带标注、最近任务与三态生命周期、重启/关机二次确认、通知对象列表与通知权限、DL 锁 / Extreme / 测试模式三层安全态、关于页系统信息补全；**1.1.6 起出厂即浅色**，控制中心整段重排。
+**1.1.8**：ASP1 应用包格式（清单 / 载荷 SHA-256 / 签名槽）+ 内核解析校验与安装注册表，商店新增「ASP 包」页可装入 / 卸载示例包；**1.1.7**：拨号盘与基带标注、最近任务与三态生命周期、重启/关机二次确认、通知对象列表与通知权限、DL 锁 / Extreme / 测试模式三层安全态、关于页系统信息补全；**1.1.6 起出厂即浅色**，控制中心整段重排。
 全部跑在自研引导器 + Rust 内核之上，没有 Linux、没有 Android、没有 GPU 加速库——
 每一个像素都是内核里的整数光栅代码画出来的。
 
@@ -55,7 +55,11 @@
 |---|---|---|
 | ![dial](docs/shots/18-dial.jpg) | ![tasks](docs/shots/19-tasks.jpg) | ![confirm](docs/shots/20-confirm.jpg) |
 
-全部截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成，1.1.7 浅色版。
+| ASP 注册表（已登记示例） | 卸载后为空 | 重新装入示例 |
+|---|---|---|
+| ![asp](docs/shots/21-asp.jpg) | ![asp-empty](docs/shots/22-asp-empty.jpg) | ![asp-reinstall](docs/shots/23-asp-reinstall.jpg) |
+
+全部截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成，1.1.8 浅色版。
 
 ## 浅色主题（1.1.6）
 
@@ -95,6 +99,15 @@
 - **系统信息补全**：关于页 10 行真实环境——内核 / 架构 AArch64 裸机 / 处理器 Cortex-A72 单核 / 内存 512 MiB / 存储 8 MiB virtio-blk / 基带 无射频（模拟）/ 显示 / 输入 / 引导 / 许可。
 - **中控台收窄**：桌面与中控图标、胶囊、字号整体收一档，头部右侧加实时时间；系统自用的调试入口不上桌面、不进中控。
 
+## 1.1.8：ASP1 包格式与安装注册表
+
+按规范 P0 第一项，把「可安装应用」从占位状态推进到真实容器 + 校验 + 登记：
+
+- **ASP1 容器**：168 字节定长头（魔数 / 版本 / 应用 id / 显示名 / 版本 / 最低系统 / 类别 / 权限位掩码 / 载荷偏移长度 / 载荷 SHA-256 / 签名槽），格式草案见 [`docs/asp1-format.md`](docs/asp1-format.md)，打包器 `tools/mkasp1.py`。
+- **内核解析与校验**：`kernel/src/asp.rs` 校验魔数 / 版本 / 边界，复算载荷 SHA-256 与头内摘要比对（完整性校验，不是签名校验）；签名槽全 0 标「未签名」，不冒充可信 PASS。
+- **安装注册表**：固定 8 槽，支持装入示例包、同名刷新、卸载；商店「ASP 包」页列出已登记包（标题 / id / 类别 / 权限 / 摘要前缀 / 签名状态 / 预置标记），可卸载或重新装入内置示例。
+- **诚实边界**：签名链验签、载荷被加载器 / 星语解释器拉起、注册表持久化落盘、覆盖安装保留数据都还没做；示例载荷是星语源码，当前只打通打包 → 校验 → 登记链路。
+
 ## 它可以做什么
 
 - **开机**：`ASTER-BOOT` → AVP 镜像 SHA-256（L1）/ HMAC 真实性（L2）/ EX3 签名链绑定（L3）→ 内核接管 → 星芒开机动画 → 锁屏。
@@ -115,7 +128,7 @@
 - **权限页**：三层安全态只读展示（DL 锁 / Extreme / 测试模式）+ 6 个应用 × 5 项权限（相机 / 麦克风 / 位置 / 存储 / 通知）矩阵，一键全部允许 / 拒绝。
 - **安卓容器**：内置最小 AOSP 子集——ZIP 读取、DEX 解析与解释执行、Canvas 指令、`onTouch` 事件回传，
   能直接跑仓库自带 demo APK（`assets/demo*.apk`），画布 320×200 居中放大直写帧缓冲。
-- **更新页**：当前版本 1.1.7 / 内置 1.0.8、A/B 槽位状态与切换（`update::set_slot`）、AUP1 包头说明；系统与更新页底部附重启 / 关机（二次确认）。
+- **更新页**：当前版本 1.1.8 / 内置 1.0.8、A/B 槽位状态与切换（`update::set_slot`）、AUP1 包头说明；系统与更新页底部附重启 / 关机（二次确认）。
 
 ## 镜像：ISO 与 IMG
 
@@ -123,13 +136,13 @@
 
 | 文件 | 说明 |
 |---|---|
-| `aster-os-1.1.7.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
-| `aster-os-1.1.7-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.7.elf` 可验证"引导器读盘 → 验签 → 启动" |
-| `aster-boot-1.1.7.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
-| `aster-boot-disk-1.1.7.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
+| `aster-os-1.1.8.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
+| `aster-os-1.1.8-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.1.8.elf` 可验证"引导器读盘 → 验签 → 启动" |
+| `aster-boot-1.1.8.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
+| `aster-boot-disk-1.1.8.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
 
 ```bash
-sh tools/mkrelease-phone.sh 1.1.7     # 重新打包 ISO + IMG
+sh tools/mkrelease-phone.sh 1.1.8     # 重新打包 ISO + IMG
 ```
 
 **说明**：Aster 是裸机加载，ISO 目前不是 UEFI/GRUB 引导盘——镜像里带一键启动脚本，
@@ -211,7 +224,7 @@ Termux 里不需要 ISO，也不需要 root 挂载：直接下内核 ELF 就行�
 
 ```bash
 pkg install qemu-system-aarch64-headless
-# 从 Release 下 aster-boot-1.1.7.elf 到当前目录
+# 从 Release 下 aster-boot-1.1.8.elf 到当前目录
 sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /path/to/elf
 # 手机装任意 VNC 客户端，连 127.0.0.1:5901
 ```
@@ -222,7 +235,7 @@ sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /pat
 从数据盘启动（引导器读 `kernel.0..n` → L1/L2/L3 验签 → 跳 EL1）：
 
 ```bash
-sh tools/termux-phone.sh --disk aster-os-1.1.7-virt.img
+sh tools/termux-phone.sh --disk aster-os-1.1.8-virt.img
 ```
 
 **两个常踩的坑**（黑屏、只显示 `Guest has not initialized the display (yet)` 基本都是这两条）：
@@ -230,8 +243,8 @@ sh tools/termux-phone.sh --disk aster-os-1.1.7-virt.img
 | 现象 | 原因 | 正确做法 |
 |---|---|---|
 | 屏幕一直 `Guest has not initialized the display` | 用了 `-device virtio-gpu-pci` | Aster 驱动的是 **virtio-mmio**，必须 `-device virtio-gpu-device` |
-| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.7.elf` |
-| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.7.elf` |
+| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.1.8.elf` |
+| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.1.8.elf` |
 | 有画面但没触摸 | 漏了 `-device virtio-tablet-device` | 触摸走 tablet 绝对坐标 |
 
 ## 结构
@@ -279,8 +292,8 @@ TCG 模拟下实测：全屏清屏 27ms、竖向渐变 15ms/帧、整帧 present
 
 规范（15 章、190 余条）是目标态，不是一个版本能补齐的。逐条审计在
 [`docs/aster-spec-audit.md`](docs/aster-spec-audit.md)：**当前 ✅ 约 12 条、🟡 约 55 条、其余 ❌**。
-本轮按规范补的是：开发者选项独立隐藏入口、运行环境与安全状态如实标注、占位包明确标识、移动数据不再暗示真实蜂窝；1.1.7 补了最近任务 / 三态生命周期 / 二次确认 / 通知列表与通知权限 / 三层安全态。
-下一轮 P0 剩余：ASP 包格式 + 真实安装器（本地装通一个星语应用），以及返回栈、后台快照与通知分组 / 优先级。
+本轮按规范补的是：开发者选项独立隐藏入口、运行环境与安全状态如实标注、占位包明确标识、移动数据不再暗示真实蜂窝；1.1.7 补了最近任务 / 三态生命周期 / 二次确认 / 通知列表与通知权限 / 三层安全态；1.1.8 落地 ASP1 容器 + 摘要校验 + 安装注册表（签名链 / 载荷运行接入 / 持久化未做）。
+下一轮 P0 剩余：ASP 签名验签与载荷运行接入、注册表落盘，以及返回栈、后台快照与通知分组 / 优先级。
 
 ## 能力边界（别当它是 iOS）
 

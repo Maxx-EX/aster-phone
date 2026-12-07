@@ -64,6 +64,7 @@ mod tls_chain;
 mod sdhci;
 mod wifi;
 mod pkgidx;
+mod asp;
 mod html;
 mod auth;
 mod img;
@@ -314,6 +315,7 @@ pub extern "C" fn kernel_main(bi: *const BootInfo) -> ! {
     let _ = crate::auth::load_from_disk();
     crate::settings::load_dev_mode();
     crate::println!("[PHONE] Aster Phone 1.0 · 竖屏 720x1560 · 触摸已接管");
+    asp::init();
     crate::phone::start(ok, ex3_ok, info.avp_elapsed_us as u64)
 }
 

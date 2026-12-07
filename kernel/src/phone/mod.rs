@@ -131,6 +131,13 @@ pub fn note_push(app: u8, icon: u8, hue: u32, channel: &'static str, title: &'st
     }
 }
 
+pub fn asp_count() -> usize { crate::asp::count() }
+pub fn asp_get(i: usize) -> Option<crate::asp::AspInfo> { crate::asp::get(i) }
+pub fn asp_install_sample() -> Result<(), &'static str> {
+    crate::asp::install(include_bytes!("../../../assets/asp/xingdemo.asp1"))
+}
+pub fn asp_uninstall(i: usize) { crate::asp::uninstall(i); }
+
 pub fn dl_locked() -> bool { crate::dl::locked() }
 pub fn extreme_on_ui() -> bool { crate::shell::extreme_on() }
 pub fn test_mode_on() -> bool { crate::dl::test_mode() }

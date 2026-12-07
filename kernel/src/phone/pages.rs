@@ -270,7 +270,7 @@ pub fn app_store(dy: i32) {
         btn(W - 124, fy - 10, 100, 60, "下一页", false);
         let mut bp = [0u8; 24];
         let ps = num(&mut bp, (unsafe { ST_PAGE } + 1) as u64);
-        text_c(W - 6, fy + 6, ps, 24, TEXT3);
+        text_r(W - 248, fy + 14, ps, 24, TEXT3);
     }
 }
 
@@ -480,10 +480,28 @@ pub fn app_net(dy: i32) {
     }
 
     let by = y3 + NET_AP_CARD_H + 18;
-    btn(24, by, 200, 72, "扫描", false);
-    btn(240, by, 200, 72, "连接", true);
-    btn(456, by, W - 480, 72, "断开", false);
-    text_c(W / 2, by + 96, crate::wifi::msg_text(), 16, TEXT3);
+    if crate::wifi::editing() {
+        // 加密热点密码条：掩码点 + 长度提示，软键盘在底部弹出
+        card(24, by, W - 48, 72, 22);
+        text(48, by + 14, "Wi-Fi 密码", 16, TEXT3);
+        let n = crate::wifi::pwd_len();
+        let mut dx = 48;
+        let mut d = 0;
+        while d < n {
+            paint::circle(dx, by + 48, 5, TEXT);
+            dx += 18;
+            d += 1;
+        }
+        let hint = if n < 8 { "至少 8 位" } else { "回车连接" };
+        text_r(W - 48, by + 26, hint, 16, if n < 8 { AMBER } else { GREEN });
+        btn(240, by + 88, 200, 64, "连接", true);
+        btn(456, by + 88, W - 480, 64, "断开", false);
+    } else {
+        btn(24, by, 200, 72, "扫描", false);
+        btn(240, by, 200, 72, "连接", true);
+        btn(456, by, W - 480, 72, "断开", false);
+    }
+    text_c(W / 2, by + 168, crate::wifi::msg_text(), 16, TEXT3);
 }
 
 fn fmt_ip(buf: &mut [u8; 24], ip: [u8; 4]) -> &str {
@@ -578,7 +596,7 @@ pub fn net_hit(x: i32, y: i32, dy: i32) -> u8 {
         i += 1;
     }
     let by = y3 + NET_AP_CARD_H + 18;
-    if y >= by && y < by + 72 {
+    if y >= by && y < by + 152 {
         if x < 216 {
             crate::wifi::start_scan();
             crate::wifi::enable_demo();
@@ -730,7 +748,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.2.0 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.2.1 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

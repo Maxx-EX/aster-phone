@@ -257,6 +257,14 @@ pub fn connected(i: usize) -> bool {
 /// 当前是否处于已连接状态。
 pub fn is_connected() -> bool { unsafe { STATE == State::Connected } }
 
+/// 已输入密码长度（界面画掩码点用）。
+pub fn pwd_len() -> usize { unsafe { PWD_LEN } }
+
+/// 当前选中热点是否为加密网络。
+pub fn selected_secured() -> bool {
+    unsafe { SEL >= 0 && (SEL as usize) < AP_N && APS[SEL as usize].sec != Sec::Open }
+}
+
 pub fn link_ssid() -> &'static str {
     unsafe {
         if STATE == State::Connected && SEL >= 0 && (SEL as usize) < AP_N {

@@ -384,7 +384,8 @@ fn render(now: u64) {
                 }
                 if APP == 7 { crate::shell::apk_step(); }
                 apps::draw(APP, dy);
-                if APP == 4 && apps::kb_open() {
+                let kb_on = (APP == 4 && apps::kb_open()) || (APP == 9 && crate::wifi::editing());
+                if kb_on {
                     kbd::draw(H - kbd::H_KB + dy / 3);
                 }
             }
@@ -635,6 +636,22 @@ fn on_tap(x: i32, y: i32, now: u64) {
                 }
             }
             _ => {
+                // 软键盘命中优先：终端进终端缓冲，网络页加密热点进 WiFi 密码缓冲
+                let kb_top = H - kbd::H_KB;
+                let kb_on = (APP == 4 && apps::kb_open()) || (APP == 9 && crate::wifi::editing());
+                if kb_on && y >= kb_top {
+                    let k = kbd::hit(x, y, kb_top);
+                    if k != 0 {
+                        let c = match k {
+                            kbd::K_BACK => 8u8,
+                            kbd::K_ENTER => b'\r',
+                            kbd::K_SPACE => b' ',
+                            other => other as u8,
+                        };
+                        if APP == 4 { apps::term_char(c); } else { crate::wifi::key(c); }
+                    }
+                    return;
+                }
                 let r = apps::tap(APP, x, y, 0);
                 match r {
                     1 => go_back(now),
@@ -685,9 +702,12 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
         // 物理键盘（QEMU send-key / USB 键盘）直接进终端输入缓冲
         while let Some(c) = crate::input::read_char() {
             let in_term = unsafe { SCREEN == SCR_APP && APP == 4 };
+            let in_wifi = unsafe { SCREEN == SCR_APP && APP == 9 && crate::wifi::editing() };
             if in_term {
                 let c = if c == 127 { 8 } else { c };
                 apps::term_char(c);
+            } else if in_wifi {
+                crate::wifi::key(if c == 127 { 8 } else { c });
             }
         }
 

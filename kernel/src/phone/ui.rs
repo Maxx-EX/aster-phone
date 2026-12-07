@@ -501,10 +501,11 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
         }
     }
 
+    let gy = ny + nh + 16;
     if hh > 760 {
-        text_c(W / 2, hh - 74, "上滑收起", 16, TEXT3);
+        text_c(W / 2, gy, "上滑收起", 16, TEXT3);
     }
-    rrect(W / 2 - 60, hh - 34, 120, 5, 3, paint::mix(0xFFFFFF, TEXT3, 150));
+    rrect(W / 2 - 60, gy + 22, 120, 5, 3, paint::mix(0xFFFFFF, TEXT3, 150));
 }
 
 // ---------------- 提示条 ----------------

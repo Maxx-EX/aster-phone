@@ -6,7 +6,7 @@
 
 use super::icons;
 use super::paint::{self, text, text_c, text_r, text_w, H, W};
-use super::theme::{ACCENT, ACCENT_DEEP, GREEN, PINK, TEXT, TEXT2, TEXT3};
+use super::theme::{ACCENT, ACCENT_DEEP, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use crate::{pkgidx, update};
 
 // ---------------- 通用构件 ----------------
@@ -367,36 +367,56 @@ pub fn store_hit(x: i32, y: i32, dy: i32) -> u8 {
 
 // ---------------- 9 网络 ----------------
 
+const NET_AP_ROWS: usize = 4;
+const NET_ROW_H: i32 = 70;
+const NET_AP_CARD_H: i32 = 44 + NET_AP_ROWS as i32 * NET_ROW_H + 16;
+
+fn signal_level(r: i32) -> (i32, &'static str) {
+    if r > -55 { (4, "强") } else if r > -68 { (3, "良") } else if r > -80 { (2, "中") } else { (1, "弱") }
+}
+
 pub fn app_net(dy: i32) {
     let y = dy + 124;
     let online = crate::net::dhcp_ok();
-    card(24, y, W - 48, 300, 34);
-    icons::draw(if online { icons::WIFI } else { icons::NET }, 44, y + 26, 48, ACCENT);
-    text(108, y + 24, "无线网络", 16, TEXT3);
-    text(108, y + 46, if online { "已连接 · ASTER" } else { "未连接 · 有线可用" }, 32, TEXT);
-    text(108, y + 92, "virtio-net · 1000 Mb/s · DHCP", 16, TEXT2);
-    hline(48, y + 126, W - 96);
+    let connected = crate::wifi::is_connected();
+
+    // 状态卡
+    card(24, y, W - 48, 248, 34);
+    icons::draw(if connected { icons::WIFI } else { icons::NET }, 44, y + 28, 48, ACCENT);
+    text(116, y + 26, "无线网络", 16, TEXT3);
+    let st = crate::wifi::state_text();
+    let stcol = if connected { GREEN } else { TEXT2 };
+    let pw = text_w(st, 16) + 28;
+    paint::rrect(W - 44 - pw, y + 24, pw, 30, 15, paint::mix(0xFFFFFF, stcol, 22));
+    text_r(W - 44, y + 30, st, 16, stcol);
+    if connected {
+        text(116, y + 52, "Wi-Fi 已连接", 32, TEXT);
+        text(116, y + 100, crate::wifi::link_ssid(), 16, GREEN);
+    } else if online {
+        text(116, y + 52, "有线已连接 · 待无线", 32, TEXT);
+        text(116, y + 100, "virtio-net · 1000 Mb/s · DHCP", 16, TEXT2);
+    } else {
+        text(116, y + 52, "未连接 · 有线可用", 32, TEXT);
+        text(116, y + 100, "virtio-net · 默认地址 · DHCP 未确认", 16, TEXT2);
+    }
+    hline(48, y + 134, W - 96);
 
     let mut b = [0u8; 24];
-    let ip = crate::net::ip();
-    let gw = crate::net::gw();
-    let dns = crate::net::dns();
-    let ips = fmt_ip(&mut b, ip);
-    kv(48, y + 148, "IP 地址", ips);
+    let ips = fmt_ip(&mut b, crate::net::ip());
+    kv(48, y + 156, "IP 地址", ips);
     let mut b2 = [0u8; 24];
-    let gws = fmt_ip(&mut b2, gw);
-    kv(300, y + 148, "网关", gws);
+    let gws = fmt_ip(&mut b2, crate::net::gw());
+    kv(300, y + 156, "网关", gws);
     let mut b3 = [0u8; 24];
-    let dnss = fmt_ip(&mut b3, dns);
-    kv(48, y + 214, "DNS", dnss);
-    let m = crate::net::mac();
+    let dnss = fmt_ip(&mut b3, crate::net::dns());
+    kv(48, y + 206, "DNS", dnss);
     let mut mb = [0u8; 18];
-    let macs = fmt_mac(&mut mb, m);
-    kv(300, y + 214, "MAC", macs);
+    let macs = fmt_mac(&mut mb, crate::net::mac());
+    kv(300, y + 206, "MAC", macs);
 
     // 流量卡
-    let y2 = y + 318;
-    card(24, y2, W - 48, 196, 30);
+    let y2 = y + 266;
+    card(24, y2, W - 48, 176, 30);
     text(48, y2 + 22, "流量统计", 16, TEXT3);
     let (rx, tx, conns) = crate::net::stats();
     let mut b4 = [0u8; 24];
@@ -412,42 +432,58 @@ pub fn app_net(dy: i32) {
     text(48, y2 + 142, "按帧计数，不是真实运营商流量；重启归零", 16, TEXT3);
 
     // 附近热点
-    let y3 = y2 + 214;
-    card(24, y3, W - 48, 300, 30);
+    let y3 = y2 + 194;
+    card(24, y3, W - 48, NET_AP_CARD_H, 30);
     text(48, y3 + 22, "附近热点", 16, TEXT3);
+    text_r(W - 48, y3 + 22, "演示数据 · 非真实无线", 16, AMBER);
     let n = crate::wifi::ap_count();
     if n == 0 {
-        text(48, y3 + 60, "没有扫描到热点", 24, TEXT2);
-        text(48, y3 + 100, "QEMU 无无线硬件；有线网络已由 virtio-net 提供", 16, TEXT3);
-        text(48, y3 + 128, "点下方「扫描」可加载界面演示数据", 16, TEXT3);
+        text(48, y3 + 72, "没有扫描到热点", 24, TEXT2);
+        text(48, y3 + 112, "QEMU 无 802.11 设备；有线由 virtio-net 提供", 16, TEXT3);
+        text(48, y3 + 140, "点下方「扫描」加载界面演示数据", 16, TEXT3);
     } else {
         let mut i = 0;
-        while i < n && i < 3 {
-            let ry = y3 + 54 + i as i32 * 76;
-            icons::draw(icons::WIFI, 44, ry + 10, 34, if i == 0 { ACCENT } else { TEXT2 });
-            text(92, ry + 4, crate::wifi::ap_name(i), 24, TEXT);
-            text(92, ry + 36, crate::wifi::ap_sec_text(i), 16, TEXT3);
-            let r = crate::wifi::ap_rssi(i);
-            let bars = if r > -55 { 4 } else if r > -68 { 3 } else if r > -80 { 2 } else { 1 };
-            let mut k = 0;
-            while k < 4 {
-                let bh = 8 + k * 6;
-                paint::rrect(W - 60 - (4 - k) * 12, ry + 38 - bh, 6, bh, 2,
-                             if k < bars { TEXT2 } else { 0xBDC6D5 });
-                k += 1;
+        while i < n && i < NET_AP_ROWS {
+            let ry = y3 + 54 + i as i32 * NET_ROW_H;
+            let sel = crate::wifi::selected(i);
+            if sel {
+                paint::rrect_a(36, ry, W - 72, 62, 20, paint::mix(0xFFFFFF, ACCENT, 12), 255);
+                paint::rrect_stroke(36, ry, W - 72, 62, 20, 1, paint::mix(0xFFFFFF, ACCENT, 46));
+            }
+            let accent_row = sel || crate::wifi::connected(i);
+            icons::draw(icons::WIFI, 48, ry + 14, 34, if accent_row { ACCENT } else { TEXT2 });
+            text(96, ry + 6, crate::wifi::ap_name(i), 24, TEXT);
+            let sec = crate::wifi::ap_sec_text(i);
+            if sec != "开放" {
+                icons::draw(icons::LOCK, 96, ry + 38, 16, TEXT3);
+                text(120, ry + 36, sec, 16, TEXT3);
+            } else {
+                text(96, ry + 36, sec, 16, TEXT3);
+            }
+            if crate::wifi::connected(i) {
+                paint::rrect(W - 168, ry + 17, 102, 30, 15, paint::mix(0xFFFFFF, GREEN, 18));
+                text_r(W - 78, ry + 23, "已连接", 16, GREEN);
+            } else {
+                let r = crate::wifi::ap_rssi(i);
+                let (bars, level) = signal_level(r);
+                text_r(W - 112, ry + 36, level, 16, TEXT3);
+                let mut k = 0;
+                while k < 4 {
+                    let bh = 8 + k * 6;
+                    paint::rrect(W - 44 - 6 - (3 - k) * 12, ry + 38 - bh, 6, bh, 2,
+                                 if k < bars { TEXT2 } else { 0xBDC6D5 });
+                    k += 1;
+                }
             }
             i += 1;
         }
     }
 
-    let by = y3 + 320;
+    let by = y3 + NET_AP_CARD_H + 18;
     btn(24, by, 200, 72, "扫描", false);
     btn(240, by, 200, 72, "连接", true);
     btn(456, by, W - 480, 72, "断开", false);
     text_c(W / 2, by + 96, crate::wifi::msg_text(), 16, TEXT3);
-    let _ = update::CURRENT_VER;
-    let _ = PINK;
-    let _ = H;
 }
 
 fn fmt_ip(buf: &mut [u8; 24], ip: [u8; 4]) -> &str {
@@ -529,21 +565,30 @@ fn fmt_bytes(buf: &mut [u8; 24], v: u64) -> &str {
     core::str::from_utf8(&buf[..n]).unwrap_or("0")
 }
 
-pub fn net_hit(_x: i32, _y: i32, dy: i32) -> u8 {
-    let y3 = dy + 124 + 318 + 214;
-    let by = y3 + 320;
-    if _y >= by && _y < by + 72 {
-        if _x < 216 {
+pub fn net_hit(x: i32, y: i32, dy: i32) -> u8 {
+    let y3 = dy + 124 + 266 + 194;
+    let n = crate::wifi::ap_count();
+    let mut i = 0;
+    while i < n && i < NET_AP_ROWS {
+        let ry = y3 + 54 + i as i32 * NET_ROW_H;
+        if y >= ry && y < ry + 62 && x >= 36 && x < W - 36 {
+            crate::wifi::select(i);
+            return 6;
+        }
+        i += 1;
+    }
+    let by = y3 + NET_AP_CARD_H + 18;
+    if y >= by && y < by + 72 {
+        if x < 216 {
             crate::wifi::start_scan();
             crate::wifi::enable_demo();
             unsafe { super::toast("已加载界面演示热点（非真实无线）") };
-        } else if _x < 448 {
-            if crate::wifi::ap_count() > 0 {
-                crate::wifi::select(0);
-                crate::wifi::begin_password();
-                unsafe { super::toast("需要密码：终端里 wifi connect 更完整") };
+        } else if x < 448 {
+            if crate::wifi::sel() < 0 {
+                unsafe { super::toast("先点选一个热点") };
             } else {
-                unsafe { super::toast("先扫描热点") };
+                crate::wifi::begin_password();
+                crate::wifi::connect();
             }
         } else {
             crate::wifi::disconnect();
@@ -685,7 +730,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.1.9 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.2.0 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

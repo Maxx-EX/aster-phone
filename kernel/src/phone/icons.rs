@@ -174,9 +174,9 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
         }
         WIFI => {
             let base = cy + px(13.0);
-            paint::arc(cx, base, px(27.0), 216, 324, thin, col);
-            paint::arc(cx, base, px(18.0), 216, 324, thin, col);
-            paint::arc(cx, base, px(9.0), 216, 324, thin, col);
+            paint::arc(cx, base, px(27.0), 200, 340, thin, col);
+            paint::arc(cx, base, px(18.0), 200, 340, thin, col);
+            paint::arc(cx, base, px(9.0), 200, 340, thin, col);
             paint::circle(cx, base, px(2.6), col);
         }
         BATT => {

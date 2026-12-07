@@ -243,6 +243,20 @@ pub fn msg_text() -> &'static str {
     unsafe { core::str::from_utf8(&MSG[..MSG_LEN]).unwrap_or("") }
 }
 
+/// 当前选中的热点下标（-1 未选）。
+pub fn sel() -> i8 { unsafe { SEL } }
+
+/// 第 i 个热点是否被选中。
+pub fn selected(i: usize) -> bool { unsafe { SEL >= 0 && SEL as usize == i } }
+
+/// 第 i 个热点是否为当前已连接链路。
+pub fn connected(i: usize) -> bool {
+    unsafe { STATE == State::Connected && SEL >= 0 && SEL as usize == i }
+}
+
+/// 当前是否处于已连接状态。
+pub fn is_connected() -> bool { unsafe { STATE == State::Connected } }
+
 pub fn link_ssid() -> &'static str {
     unsafe {
         if STATE == State::Connected && SEL >= 0 && (SEL as usize) < AP_N {

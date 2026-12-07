@@ -104,13 +104,13 @@ pub fn icon_tile(kind: u8, x: i32, y: i32, s: i32, pressed: bool) {
     rrect_a(x + 1, y + s2 * 6 / 100, s2 - 2, s2, r, 0x1B2637, 22);
     rrect_a(x - 3, y + s2 * 3 / 100, s2 + 6, s2, r + 3, 0x1B2637, 9);
 
-    let top = paint::mix(0xFFFFFF, hue, if pressed { 34 } else { 14 });
-    let bot = paint::mix(0xF2F5FA, hue, if pressed { 40 } else { 22 });
+    let top = paint::mix(0xFFFFFF, hue, if pressed { 38 } else { 26 });
+    let bot = paint::mix(0xEAF0F7, hue, if pressed { 44 } else { 34 });
     paint::rrect_grad(x, y, s2, s2, r, top, bot);
     rect_a(x + r, y + 1, s2 - r * 2, 1, 0xFFFFFF, 240);
-    rrect_stroke(x, y, s2, s2, r, 1, 0xE3E8F0);
+    rrect_stroke(x, y, s2, s2, r, 1, paint::mix(0xFFFFFF, hue, 28));
 
-    let col = paint::mix(0x17202B, hue, if pressed { 80 } else { 62 });
+    let col = paint::mix(0x17202B, hue, if pressed { 86 } else { 78 });
     icons::draw(kind, x + s2 * 11 / 100, y + s2 * 11 / 100, s2 * 78 / 100, col);
 }
 
@@ -260,7 +260,8 @@ pub fn home_screen(hi: &HomeInfo) {
     paint::stroke_pct(6);
     paint::digit_str(s, 44, 96, 132, TEXT);
     paint::stroke_pct(9);
-    draw_date(48, 250, 24, TEXT2, false);
+    paint::sparkle(52, 262, 11, ACCENT);
+    draw_date(78, 250, 24, TEXT2, false);
 
     // 右上：天气
     let (t, cond) = weather();

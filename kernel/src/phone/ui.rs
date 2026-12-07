@@ -215,9 +215,9 @@ pub struct HomeInfo {
 
 pub const GRID_COLS: i32 = 4;
 pub const CELL_W: i32 = 180;
-pub const GRID_Y0: i32 = 330;
-pub const GRID_PITCH: i32 = 202;
-pub const ICON_S: i32 = 112;
+pub const GRID_Y0: i32 = 316;
+pub const GRID_PITCH: i32 = 176;
+pub const ICON_S: i32 = 92;
 
 pub const DOCK_Y: i32 = 1258;
 pub const DOCK_H: i32 = 136;
@@ -270,11 +270,12 @@ pub fn home_screen(hi: &HomeInfo) {
 
     let mut i: i32 = 0;
     while i < apps::HOME_COUNT {
-        let (name, kind) = apps::meta(i as u8);
+        let id = apps::HOME_ORDER[i as usize];
+        let (name, kind) = apps::meta(id);
         let (xi, yi) = grid_pos(i);
         let cx = xi + hi.page_x;
         icon_tile(kind, cx, yi, ICON_S, hi.pressed_app == i as i8);
-        text_c(cx + ICON_S / 2, yi + ICON_S + 14, name, 24, paint::mix(0xFFFFFF, TEXT, 225));
+        text_c(cx + ICON_S / 2, yi + ICON_S + 12, name, 22, paint::mix(0xFFFFFF, TEXT, 225));
         i += 1;
     }
 
@@ -306,14 +307,20 @@ pub struct Tray {
     pub vol: i32,
 }
 
-pub const TILE_Y0: i32 = 160;
-pub const TILE_H: i32 = 126;
+pub const TILE_Y0: i32 = 158;
+pub const TILE_H: i32 = 112;
 pub const TILE_GAP: i32 = 14;
 pub const SLIDER_Y0: i32 = 456;
 pub const SLIDER_GAP: i32 = 100;
 pub const SLIDER_H: i32 = 88;
 pub const NOTE_Y: i32 = 660;
-pub const NOTE_H: i32 = 150;
+
+/// 通知面板高度：按当前通知条数自适应（最多展示 3 条），空态留一整行。
+pub fn note_panel_h() -> i32 {
+    let n = super::note_count().min(3);
+    if n == 0 { return 110; }
+    18 + n as i32 * 84 + 14
+}
 /// 滑杆轨道 x 区间（mod.rs 的拖动换算跟着改）
 pub const SL_TRACK_X: i32 = 48;
 pub const SL_TRACK_W: i32 = W - 96;
@@ -346,9 +353,10 @@ pub fn shade_hit(x: i32, y: i32) -> i32 {
         i += 1;
     }
     if x >= W - 32 - 52 && x < W - 32 && y >= 68 && y < 120 { return 9; }
-    if y >= NOTE_Y - 6 && y < NOTE_Y + NOTE_H + 6 { return 6; }
+    let nh = note_panel_h();
+    if y >= NOTE_Y - 6 && y < NOTE_Y + nh + 6 { return 6; }
     // 只有落在面板底部那条"抓手"区域才算点按收起；手指一路拖到面板外不应该顺手关掉
-    if y >= NOTE_Y + NOTE_H + 10 && y <= SHADE_MAX { return 8; }
+    if y >= NOTE_Y + nh + 10 && y <= SHADE_MAX { return 8; }
     -1
 }
 
@@ -361,15 +369,15 @@ fn toggle_tile(i: i32, on: bool, label: &str, sub: &str, ik: u8, hue: u32) {
     rrect_stroke(x, y, w, h, r, 1, if on { paint::mix(0xFFFFFF, ACCENT, 90) } else { 0xE3E8F0 });
     rect_a(x + r, y + 1, w - r * 2, 1, 0xFFFFFF, if on { 130 } else { 160 });
 
-    // 图标胶囊
+    // 图标胶囊：收窄到 38px，线稿 24px，避免开关块头太重
     let cy = y + h / 2;
-    rrect_a(x + 22, cy - 23, 46, 46, 15, if on { ACCENT } else { paint::mix(0xFFFFFF, hue, 30) }, 255);
-    if on { paint::glow(x + 45, cy, 40, ACCENT, 34); }
-    icons::draw(ik, x + 30, cy - 15, 30, if on { 0xFFFFFF } else { paint::mix(TEXT, hue, 70) });
+    rrect_a(x + 20, cy - 19, 38, 38, 13, if on { ACCENT } else { paint::mix(0xFFFFFF, hue, 30) }, 255);
+    if on { paint::glow(x + 39, cy, 34, ACCENT, 30); }
+    icons::draw(ik, x + 27, cy - 12, 24, if on { 0xFFFFFF } else { paint::mix(TEXT, hue, 70) });
 
-    text(x + 82, y + 30, label, 24, TEXT);
-    text(x + 82, y + 72, sub, 16, if on { ACCENT_DEEP } else { TEXT3 });
-    if on { paint::circle(x + w - 24, y + 24, 4, ACCENT); }
+    text(x + 70, y + 26, label, 22, TEXT);
+    text(x + 70, y + 66, sub, 16, if on { ACCENT_DEEP } else { TEXT3 });
+    if on { paint::circle(x + w - 22, y + 22, 4, ACCENT); }
 }
 
 fn slider(i: i32, val: i32, ik: u8, label: &str) {
@@ -434,9 +442,23 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
     text(bx, 76, "日", 16, TEXT2);
     text(32, 116, WEEK[weekday(yy2, mm2, dd2) as usize], 16, TEXT3);
 
+    // 控制中心头部右侧：实时时间（通知栏同款），置于设置圆钮左侧
+    let (th, tm) = hm();
+    let mut hb = [0u8; 6];
+    let hbuf = paint::num_str(&mut hb, th as u64, 1);
+    let mut mb = [0u8; 6];
+    let mbuf = paint::num_str(&mut mb, tm as u64, 2);
+    let bxi = W - 32 - 52;
+    let twt = text_w(hbuf, 32) + text_w(":", 32) + text_w(mbuf, 32);
+    let tx0 = bxi - 18 - twt;
+    text(tx0, 64, hbuf, 32, TEXT);
+    let mut cx2 = tx0 + text_w(hbuf, 32);
+    text(cx2, 72, ":", 24, TEXT2);
+    cx2 += text_w(":", 24);
+    text(cx2, 64, mbuf, 32, TEXT);
+
     // 只留一个真的能点的圆钮（设置）。原先右侧还有个"电源"，点了没反应，
     // 那就是装饰性假按钮，删掉。
-    let bxi = W - 32 - 52;
     rrect_a(bxi, 68, 52, 52, 26, 0xFFFFFF, 210);
     rrect_stroke(bxi, 68, 52, 52, 26, 1, 0xE3E8F0);
     icons::draw(icons::SETTINGS, bxi + 13, 81, 26, TEXT2);
@@ -451,19 +473,32 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
     slider(0, tray.bright, icons::BRIGHT, "亮度");
     slider(1, tray.vol, icons::VOL, "音量");
 
-    // 通知
+    // 通知对象列表：渠道 / 标题 / 正文 / 来源应用，空态给"没有通知"
     let nx = 24;
     let nw = W - 48;
     let ny = NOTE_Y;
-    rrect_a(nx, ny, nw, NOTE_H, 30, 0xFFFFFF, 205);
-    rrect_stroke(nx, ny, nw, NOTE_H, 30, 1, 0xE3E8F0);
+    let nh = note_panel_h();
+    rrect_a(nx, ny, nw, nh, 30, 0xFFFFFF, 205);
+    rrect_stroke(nx, ny, nw, nh, 30, 1, 0xE3E8F0);
     rect_a(nx + 30, ny + 1, nw - 60, 1, 0xFFFFFF, 170);
-    rrect_a(nx + 22, ny + 22, 44, 44, 14, paint::mix(0xFFFFFF, PINK, 34), 255);
-    paint::sparkle(nx + 44, ny + 44, 12, PINK);
-    text(nx + 80, ny + 24, "系统", 16, TEXT3);
-    text_r(nx + nw - 24, ny + 24, "刚刚", 16, TEXT3);
-    text(nx + 24, ny + 60, "开机完成 · 校验通过", 32, TEXT);
-    text(nx + 24, ny + 106, "AVP 镜像与 EX3 签名均已通过", 16, TEXT2);
+    let n = super::note_count();
+    if n == 0 {
+        text_c(W / 2, ny + nh / 2 - 10, "没有通知", 24, TEXT3);
+    } else {
+        let vis = n.min(3);
+        let mut i = 0;
+        while i < vis {
+            let nt = super::note_at(i);
+            let ry = ny + 18 + i as i32 * 84;
+            rrect_a(nx + 18, ry, 40, 40, 13, paint::mix(0xFFFFFF, nt.hue, 34), 255);
+            icons::draw(nt.icon, nx + 26, ry + 8, 24, paint::mix(TEXT, nt.hue, 60));
+            text(nx + 72, ry + 2, nt.channel, 16, TEXT3);
+            text_r(nx + nw - 18, ry + 2, "刚刚", 16, TEXT3);
+            text(nx + 72, ry + 26, nt.title, 22, TEXT);
+            text(nx + 18, ry + 54, nt.body, 16, TEXT2);
+            i += 1;
+        }
+    }
 
     if hh > 760 {
         text_c(W / 2, hh - 74, "上滑收起", 16, TEXT3);

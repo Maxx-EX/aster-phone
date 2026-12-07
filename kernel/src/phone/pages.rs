@@ -545,39 +545,54 @@ pub fn root_toggle() {
     unsafe { ROOT_ON = !ROOT_ON };
     super::toast(if unsafe { ROOT_ON } { "已开启 root shell（演示）" } else { "已关闭 root shell" });
 }
-/// 6 个受管应用 × 4 项权限：0 相机 1 麦克风 2 位置 3 存储
-static mut PERM: [[u8; 4]; 6] = [
-    [1, 0, 1, 1],
-    [0, 0, 0, 1],
-    [0, 0, 0, 0],
-    [1, 1, 0, 1],
-    [0, 0, 1, 0],
-    [0, 0, 1, 1],
+/// 6 个受管应用 × 5 项权限：0 相机 1 麦克风 2 位置 3 存储 4 通知
+static mut PERM: [[u8; 5]; 6] = [
+    [1, 0, 1, 1, 0],
+    [0, 0, 0, 1, 1],
+    [0, 0, 0, 0, 1],
+    [1, 1, 0, 1, 0],
+    [0, 0, 1, 0, 0],
+    [0, 0, 1, 1, 0],
 ];
 const PERM_APPS: [&str; 6] = ["相机", "星语", "商店", "终端", "网络", "文件"];
-const PERM_COLS: [&str; 4] = ["相机", "麦克风", "位置", "存储"];
+const PERM_COLS: [&str; 5] = ["相机", "麦克风", "位置", "存储", "通知"];
 
 pub fn app_perm(dy: i32) {
     let y = dy + 124;
-    let on = unsafe { ROOT_ON };
-    card(24, y, W - 48, 226, 34);
-    icons::draw(icons::SHIELD, 44, y + 30, 52, if on { GREEN } else { ACCENT });
-    text(112, y + 28, "类 root 提权", 16, TEXT3);
-    text(112, y + 50, if on { "已授权 · shell uid=0" } else { "未授权 · 普通权限" }, 24, TEXT);
-    switch(W - 122, y + 34, on);
-    hline(48, y + 108, W - 96);
-    text(48, y + 124, "开启后：终端直通内核 ABI，不经用户态隔离校验", 16, TEXT2);
-    text(48, y + 152, "仅本机 shell 有效；不提供远程 root，也不写 sepolicy", 16, TEXT3);
-    text(48, y + 180, if on { "风险：应用可读任意 AFS 文件（演示环境）" } else { "风险：无（默认关闭）" }, 16,
-         if on { 0x8F571F } else { TEXT3 });
+    let dl = super::dl_locked();
+    let ex = super::extreme_on_ui();
+    let tm = super::test_mode_on();
+    card(24, y, W - 48, 300, 34);
+    icons::draw(icons::SHIELD, 44, y + 30, 52, if ex { GREEN } else { ACCENT });
+    text(112, y + 28, "权限与安全状态", 16, TEXT3);
+    text(112, y + 50, "DL 锁 · Extreme · 测试模式", 24, TEXT);
+
+    // 三层安全模型（docs/security-dl.md）：UI 只读展示，提权只能走终端命令
+    let rows: [(&str, &str, bool, &str); 3] = [
+        ("DL 锁（设备锁）", if dl { "已锁定" } else { "已解锁" }, !dl,
+         "锁定时 peek/poke/格式化/刷写全拒，Extreme 也不能绕过"),
+        ("Extreme · 最高权限", if ex { "已开启" } else { "未开启" }, ex,
+         "等同 root；前提 DL 已解，终端 ex / ex off 切换"),
+        ("测试模式", if tm { "已激活" } else { "未激活" }, tm,
+         "开发者编号 + HMAC 链激活，仅调试用途"),
+    ];
+    let mut r = 0;
+    while r < 3 {
+        let ry = y + 108 + r * 64;
+        text(48, ry, rows[r as usize].0, 22, TEXT);
+        text_r(W - 48, ry + 2, rows[r as usize].1, 16, if rows[r as usize].2 { GREEN } else { TEXT3 });
+        text(48, ry + 30, rows[r as usize].3, 16, TEXT3);
+        if r < 2 { hline(48, ry + 52, W - 96); }
+        r += 1;
+    }
 
     // 权限矩阵
-    let ty = y + 244;
+    let ty = y + 320;
     text(28, ty, "应用权限", 16, TEXT3);
-    let gx = 200;
-    let gw = (W - 40 - gx) / 4;
+    let gx = 170;
+    let gw = (W - 40 - gx) / 5;
     let mut c = 0;
-    while c < 4 {
+    while c < 5 {
         text_c(gx + c * gw + gw / 2, ty + 2, PERM_COLS[c as usize], 16, TEXT3);
         c += 1;
     }
@@ -589,7 +604,7 @@ pub fn app_perm(dy: i32) {
         if r > 0 { hline(48, ry - 2, W - 96); }
         text(48, ry + 24, PERM_APPS[r as usize], 24, TEXT);
         let mut c2 = 0;
-        while c2 < 4 {
+        while c2 < 5 {
             let cx = gx + c2 * gw + gw / 2;
             let ok = unsafe { PERM[r as usize][c2 as usize] } != 0;
             paint::circle(cx, ry + 34, 16, if ok { paint::mix(0xD1E1EF, GREEN, 120) } else { 0xC5CEDC });
@@ -607,22 +622,15 @@ pub fn app_perm(dy: i32) {
 
 pub fn perm_hit(x: i32, y: i32, dy: i32) -> u8 {
     let y0 = dy + 124;
-    if y >= y0 + 24 && y < y0 + 88 && x > W - 140 {
-        unsafe {
-            ROOT_ON = !ROOT_ON;
-            super::toast(if ROOT_ON { "已开启 root shell（演示）" } else { "已关闭 root shell" });
-        }
-        return 6;
-    }
-    let ty = y0 + 244 + 36;
-    let gx = 200;
-    let gw = (W - 40 - gx) / 4;
+    let ty = y0 + 320 + 36;
+    let gx = 170;
+    let gw = (W - 40 - gx) / 5;
     let mut r = 0;
     while r < 6 {
         let ry = ty + 4 + r * 84;
         if y >= ry && y < ry + 84 {
             let mut c = 0;
-            while c < 4 {
+            while c < 5 {
                 let cx = gx + c * gw + gw / 2;
                 if (x - cx).abs() < gw / 2 {
                     unsafe { PERM[r as usize][c as usize] = if PERM[r as usize][c as usize] == 0 { 1 } else { 0 }; }
@@ -641,7 +649,7 @@ pub fn perm_hit(x: i32, y: i32, dy: i32) -> u8 {
             let mut r = 0;
             while r < 6 {
                 let mut c = 0;
-                while c < 4 { PERM[r as usize][c as usize] = v; c += 1; }
+                while c < 5 { PERM[r as usize][c as usize] = v; c += 1; }
                 r += 1;
             }
         }
@@ -658,7 +666,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.1.6 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.1.7 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);
@@ -744,9 +752,29 @@ pub fn app_dev(dy: i32) {
     text(48, y0 + 400, if unsafe { DEV_ANIM } { "标准 1.0x（150–250ms）" } else { "已关闭动效" }, 16, TEXT3);
     switch(W - 108, y0 + 372, unsafe { DEV_ANIM });
 
+    // 安全状态：DL 锁 / Extreme / 测试模式（只读，提权走终端）
+    text(40, y0 + 478, "安全状态", 16, TEXT3);
+    card(24, y0 + 504, W - 48, 196, 32);
+    let dl = super::dl_locked();
+    let ex = super::extreme_on_ui();
+    let tm = super::test_mode_on();
+    let sec: [(&str, &str, bool); 3] = [
+        ("DL 锁（设备锁）", if dl { "已锁定" } else { "已解锁" }, !dl),
+        ("Extreme · 最高权限", if ex { "已开启" } else { "未开启" }, ex),
+        ("测试模式", if tm { "已激活" } else { "未激活" }, tm),
+    ];
+    let mut di = 0;
+    while di < 3 {
+        let y = y0 + 530 + di as i32 * 56;
+        text(48, y + 6, sec[di].0, 24, TEXT);
+        text_r(W - 48, y + 12, sec[di].1, 16, if sec[di].2 { GREEN } else { TEXT3 });
+        if di < 2 { hline(48, y + 44, W - 96); }
+        di += 1;
+    }
+
     // 诊断（一部分没做，如实标注）
-    text(40, y0 + 478, "诊断", 16, TEXT3);
-    card(24, y0 + 504, W - 48, 264, 32);
+    text(40, y0 + 730, "诊断", 16, TEXT3);
+    card(24, y0 + 756, W - 48, 264, 32);
     let rows: [(&str, &str, bool); 4] = [
         ("帧耗时统计", "未实现", false),
         ("日志导出", "串口 /tmp/aster.log", true),
@@ -755,14 +783,14 @@ pub fn app_dev(dy: i32) {
     ];
     let mut i = 0;
     while i < 4 {
-        let y = y0 + 530 + i as i32 * 62;
+        let y = y0 + 782 + i as i32 * 62;
         text(48, y + 6, rows[i].0, 24, TEXT);
         text_r(W - 48, y + 12, rows[i].1, 16, if rows[i].2 { GREEN } else { TEXT3 });
         if i < 3 { hline(48, y + 48, W - 96); }
         i += 1;
     }
 
-    text_c(W / 2, y0 + 806, "关闭入口：设置 → 关于本机连点版本号可重新解锁", 16, TEXT3);
+    text_c(W / 2, y0 + 1058, "关闭入口：设置 → 关于本机连点版本号可重新解锁", 16, TEXT3);
 }
 
 pub fn dev_hit(x: i32, y: i32, dy: i32) -> u8 {

@@ -15,7 +15,7 @@ pub mod ui;
 
 use crate::timer;
 use paint::{text, text_c, text_r, H, W};
-use theme::{PINK, TEXT, TEXT2};
+use theme::{ACCENT, PINK, TEXT, TEXT2};
 
 const SCR_LOCK: u8 = 1;
 const SCR_HOME: u8 = 2;
@@ -52,6 +52,88 @@ static mut PRESSED: i8 = -1;
 // 提示
 static mut TOAST_MSG: &str = "";
 static mut TOAST_T0: u64 = 0;
+
+// 最近应用环形缓冲（规范二.6：最近任务 / 切换 / 强制停止）
+const RECENT_MAX: usize = 10;
+static mut RECENT: [u8; RECENT_MAX] = [0; RECENT_MAX];
+static mut RECENT_N: usize = 0;
+static mut LIFE: [u8; apps::COUNT] = [0; apps::COUNT]; // 0 停止 1 后台 2 前台
+
+// 危险操作二次确认：1 重启 2 关机
+static mut CONFIRM: u8 = 0;
+
+pub fn recent_count() -> usize { unsafe { RECENT_N } }
+pub fn recent_app(i: usize) -> u8 { unsafe { RECENT[i % RECENT_MAX] } }
+pub fn life_state(id: u8) -> u8 { unsafe { LIFE[id as usize] } }
+
+fn recent_push(id: u8) {
+    unsafe {
+        // 去重：已在列表里就移到队尾，不重复登记
+        let mut k = 0;
+        while k < RECENT_N {
+            if RECENT[k] == id {
+                let mut j = k;
+                while j + 1 < RECENT_N { RECENT[j] = RECENT[j + 1]; j += 1; }
+                RECENT_N -= 1;
+                break;
+            }
+            k += 1;
+        }
+        RECENT[RECENT_N] = id;
+        RECENT_N = (RECENT_N + 1).min(RECENT_MAX);
+    }
+}
+
+pub fn recent_kill(i: usize) {
+    unsafe {
+        if i >= RECENT_N { return; }
+        let id = RECENT[i];
+        let mut j = i;
+        while j + 1 < RECENT_N { RECENT[j] = RECENT[j + 1]; j += 1; }
+        RECENT_N -= 1;
+        LIFE[id as usize] = 0;
+    }
+}
+
+pub fn recent_clear() {
+    unsafe {
+        let mut k = 0;
+        while k < RECENT_MAX { LIFE[RECENT[k] as usize] = 0; k += 1; }
+        RECENT_N = 0;
+    }
+}
+
+// 通知对象列表（规范七.1/七.2）：渠道 / 标题 / 正文 / 来源应用，固定环形缓冲
+#[derive(Clone, Copy)]
+pub struct Note {
+    pub app: u8, // 255 = 系统
+    pub icon: u8,
+    pub hue: u32,
+    pub channel: &'static str,
+    pub title: &'static str,
+    pub body: &'static str,
+}
+const NOTE_CAP: usize = 4;
+static mut NOTES: [Note; NOTE_CAP] = [
+    Note { app: 255, icon: icons::SHIELD, hue: PINK, channel: "系统", title: "开机完成 · 校验通过", body: "AVP 镜像与 EX3 签名均已通过" },
+    Note { app: 255, icon: icons::STAR, hue: ACCENT, channel: "系统", title: "桌面就绪 · 15 个内置应用", body: "最近任务与权限状态仅本会话有效" },
+    Note { app: 255, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
+    Note { app: 255, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
+];
+static mut NOTE_N: usize = 2;
+
+pub fn note_count() -> usize { unsafe { NOTE_N } }
+pub fn note_at(i: usize) -> &'static Note { unsafe { &NOTES[i % NOTE_CAP] } }
+pub fn note_push(app: u8, icon: u8, hue: u32, channel: &'static str, title: &'static str, body: &'static str) {
+    unsafe {
+        NOTES[NOTE_N % NOTE_CAP] = Note { app, icon, hue, channel, title, body };
+        NOTE_N += 1;
+    }
+}
+
+pub fn dl_locked() -> bool { crate::dl::locked() }
+pub fn extreme_on_ui() -> bool { crate::shell::extreme_on() }
+pub fn test_mode_on() -> bool { crate::dl::test_mode() }
 
 pub fn wall_index() -> usize { unsafe { WALL } }
 pub fn debug_touch() -> bool { unsafe { DEBUG_TOUCH } }
@@ -220,6 +302,45 @@ fn unlock_slide(now: u64) -> i32 {
     }
 }
 
+fn confirm_draw() {
+    let c = unsafe { CONFIRM };
+    if c == 0 { return; }
+    paint::rect_a(0, 0, W, H, 0x0B1017, 120);
+    let x = 56;
+    let y = 560;
+    let w = W - 112;
+    let h = 300;
+    paint::rrect_a(x, y, w, h, 30, 0xFFFFFF, 255);
+    paint::rrect_stroke(x, y, w, h, 30, 1, 0xE3E8F0);
+    let title = if c == 1 { "重启设备" } else { "关机" };
+    let body = if c == 1 { "重启会中断当前会话，未保存的临时状态将丢失。" } else { "关机后需要重新引导镜像才能回到桌面。" };
+    paint::text_c(W / 2, y + 44, title, 32, theme::TEXT);
+    paint::text(x + 28, y + 108, body, 16, theme::TEXT2);
+    paint::text(x + 28, y + 148, "这是危险操作，需要二次确认。", 16, theme::TEXT3);
+    let bw = (w - 72) / 2;
+    let by = y + 210;
+    paint::rrect(x + 24, by, bw, 72, 36, 0xF1F4F9);
+    paint::text_c(x + 24 + bw / 2, by + 24, "取消", 24, theme::TEXT2);
+    paint::rrect(x + 48 + bw, by, bw, 72, 36, theme::ACCENT);
+    paint::text_c(x + 48 + bw + bw / 2, by + 24, "确认", 24, 0xFFFFFF);
+}
+
+fn confirm_tap(x: i32, y: i32) {
+    let c = unsafe { CONFIRM };
+    if c == 0 { return; }
+    let y0 = 560 + 210;
+    if y < y0 || y > y0 + 72 { return; }
+    let x0 = 56;
+    let bw = (W - 112 - 72) / 2;
+    if x < x0 + 24 + bw {
+        unsafe { CONFIRM = 0; }
+    } else {
+        unsafe { CONFIRM = 0; }
+        if c == 1 { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
+        else { toast("正在关机…"); timer::spin_ms(300); crate::power::poweroff(); }
+    }
+}
+
 fn render(now: u64) {
     unsafe {
         match SCREEN {
@@ -265,6 +386,8 @@ fn render(now: u64) {
             let a = if el < 1100 { 255 } else { ((1500 - el) * 255 / 400) as u32 };
             ui::toast(TOAST_MSG, a);
         }
+
+        confirm_draw();
     }
 }
 
@@ -322,6 +445,9 @@ fn open_app(a: u8) {
         ANIM_KIND = 1;
         ANIM_T0 = timer::now_ms();
         ANIM_DUR = 260;
+        recent_push(a);
+        let mut k = 0;
+        while k < apps::COUNT { LIFE[k] = if k == a as usize { 2 } else if LIFE[k] > 0 { 1 } else { 0 }; k += 1; }
         if a == 4 {
             apps::set_kb(true);
             if !apps::term_inited() { apps::tl_init(); }
@@ -336,6 +462,7 @@ fn go_home() {
             ANIM_T0 = timer::now_ms();
             ANIM_DUR = 220;
             apps::set_kb(false);
+            LIFE[APP as usize] = 1; // 回到桌面 = 进后台，状态暂存内存
         }
     }
 }
@@ -378,7 +505,9 @@ fn handle_touch(now: u64) {
                 let dx = TX - X0;
                 let dy = TY - Y0;
                 let dt = now.saturating_sub(T0);
-                if REGION == 1 {
+                if unsafe { CONFIRM > 0 } {
+                    confirm_tap(X0, Y0);
+                } else if REGION == 1 {
                     SHADE = if dy > 180 { ui::SHADE_MAX } else { 0 };
                 } else if REGION == 5 {
                     if !MOVED && dt < 600 {
@@ -446,7 +575,7 @@ fn on_tap(x: i32, y: i32, now: u64) {
                 }
                 let c = app_cell(x, y);
                 if c >= 0 {
-                    open_app(c as u8);
+                    open_app(apps::HOME_ORDER[c as usize]);
                     return;
                 }
                 let d = ui::dock_hit(x, y);
@@ -460,8 +589,8 @@ fn on_tap(x: i32, y: i32, now: u64) {
                 match r {
                     1 => go_home(),
                     3 => { APP = 12; }
-                    4 => { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
-                    5 => { toast("系统已挂起"); }
+                    4 => { unsafe { CONFIRM = 1; } }
+                    5 => { unsafe { CONFIRM = 2; } }
                     7 => { APP = 16; }
                     8 => { APP = 17; }
                     9 => { APP = 9; }

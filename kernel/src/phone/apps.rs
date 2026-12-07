@@ -7,9 +7,12 @@ use super::paint::{self, text, text_c, text_r, text_w, H, W};
 use super::theme::{ACCENT, ACCENT_DEEP, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 use super::ui;
 
-pub const COUNT: usize = 18;
-/// 桌面只展示 16 个用户应用；开发者选项只能从设置进入（规范 10.5）
-pub const HOME_COUNT: i32 = 16;
+pub const COUNT: usize = 19;
+/// 桌面只展示用户应用；调试与系统工具（触控轨迹、锁屏动作）不上桌面，只能从设置/开发者页进入。
+pub const HOME_COUNT: i32 = 15;
+
+/// 桌面顺序：位置 → 应用索引。系统调试项（14 触控、15 锁屏）不在此列。
+pub const HOME_ORDER: [u8; 15] = [0, 18, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
 pub fn meta(i: u8) -> (&'static str, u8) {
     match i {
@@ -30,7 +33,29 @@ pub fn meta(i: u8) -> (&'static str, u8) {
         14 => ("触控", icons::TOUCH),
         15 => ("锁屏", icons::LOCK),
         16 => ("开发者", icons::TERM),
+        18 => ("拨号", icons::DIAL),
         _ => ("系统与更新", icons::UPDATE),
+    }
+}
+
+/// 应用清单（规范二.7）：入口 / 版本 / 最低版本 / 权限 / 类别。
+/// 目前是内核内置应用的静态清单；第三方 ASP 包安装后在清单表追加条目。
+pub struct Manifest {
+    pub ver: &'static str,
+    pub min_ver: &'static str,
+    pub perms: &'static str,
+    pub category: &'static str,
+}
+
+pub fn manifest(i: u8) -> Manifest {
+    match i {
+        4 => Manifest { ver: "1.1.7", min_ver: "1.1.0", perms: "终端 · Extreme 可访问", category: "系统工具" },
+        7 => Manifest { ver: "0.3", min_ver: "1.1.0", perms: "存储 · APK 容器", category: "兼容层" },
+        8 => Manifest { ver: "1.1.7", min_ver: "1.1.0", perms: "存储 · 安装记录", category: "系统工具" },
+        9 => Manifest { ver: "1.1.7", min_ver: "1.1.0", perms: "网络", category: "系统工具" },
+        10 => Manifest { ver: "1.1.7", min_ver: "1.1.0", perms: "权限管理", category: "系统工具" },
+        18 => Manifest { ver: "0.1", min_ver: "1.1.7", perms: "电话 · 无射频硬件", category: "通信" },
+        _ => Manifest { ver: "1.1.7", min_ver: "1.1.0", perms: "无敏感权限", category: "内置" },
     }
 }
 
@@ -403,8 +428,8 @@ const SET_G: [(&str, &[SetIt]); 4] = [
         SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全", sub: "AVP + EX3 已校验", val: "已校验", vcol: GREEN, right: R_VALUE, act: 3 },
     ]),
     ("系统", &[
-        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.1.6", vcol: TEXT2, right: R_VALUE, act: 8 },
-        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.1.6", vcol: TEXT2, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.1.7", vcol: TEXT2, right: R_VALUE, act: 8 },
+        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.1.7", vcol: TEXT2, right: R_VALUE, act: 3 },
         SetIt { icon: icons::TERM, hue: AMBER, title: "开发者选项", sub: "已解锁 · 调试与诊断", val: "已解锁", vcol: AMBER, right: R_VALUE, act: 7 },
     ]),
 ];
@@ -481,7 +506,7 @@ fn app_settings(dy: i32) {
         }
         g += 1;
     }
-    text_c(W / 2, dy + 1432, "Aster Phone 1.1.6 · Rust no_std · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1432, "Aster Phone 1.1.7 · Rust no_std · 无定工作室", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
@@ -512,7 +537,7 @@ const SU_RH: i32 = 100;
 
 fn app_sysupd(dy: i32) {
     let rows: [(&str, &str, u8, u32, &str); 5] = [
-        ("软件更新", "1.1.6 · A/B 双槽", icons::UPDATE, ACCENT, "1.1.6"),
+        ("软件更新", "1.1.7 · A/B 双槽", icons::UPDATE, ACCENT, "1.1.7"),
         ("语言和输入法", "简体中文 · 无第三方输入法", icons::TERM, PINK, "zh-CN"),
         ("日期和时间", "系统时钟 · UTC+8", icons::CLOCK, GREEN, "UTC+8"),
         ("重置", "未实现 · 不提供一键清空", icons::POWER, AMBER, "—"),
@@ -566,9 +591,9 @@ fn app_sysupd(dy: i32) {
     paint::panel(SET_PAD, chy, W - SET_PAD * 2, 300, 30, 20);
     text(SET_PAD + 24, chy + 22, "更新记录", 16, TEXT3);
     let log = [
+        ("1.1.7", "控制台时间与图标收窄 · 拨号与系统信息 · 二次确认 · 最近任务"),
         ("1.1.6", "默认浅色主题 · 控制中心重排 · 图标与开关重绘"),
         ("1.1.5", "设置页分组卡片 · 新增系统与更新 · 日历补全年月日"),
-        ("1.1.4", "176px 数字改点阵 · 触控页坐标顺序修正"),
     ];
     let mut li = 0;
     while li < 3 {
@@ -577,9 +602,17 @@ fn app_sysupd(dy: i32) {
         text(SET_PAD + 108, ly - 4, log[li as usize].1, 16, TEXT2);
         li += 1;
     }
+
+    // 电源动作：重启 / 关机。先弹二次确认，确认后才执行（危险操作不直达）
+    let py = chy + 330;
+    let bw = (W - SET_PAD * 2 - 18) / 2;
+    paint::rrect(SET_PAD, py, bw, 76, 38, 0xF1F4F9);
+    text_c(SET_PAD + bw / 2, py + 24, "重启", 24, TEXT);
+    paint::rrect(SET_PAD + bw + 18, py, bw, 76, 38, ACCENT);
+    text_c(SET_PAD + bw + 18 + bw / 2, py + 24, "关机", 24, 0xFFFFFF);
 }
 
-fn sysupd_hit(_x: i32, y: i32, dy: i32) -> u8 {
+fn sysupd_hit(x: i32, y: i32, dy: i32) -> u8 {
     let mut cnt = 5;
     if !super::dev_on() { cnt = 4; }
     let mut i = 0;
@@ -593,6 +626,14 @@ fn sysupd_hit(_x: i32, y: i32, dy: i32) -> u8 {
             };
         }
         i += 1;
+    }
+    // 电源按钮区
+    let chy = dy + 132 + cnt * SU_RH + 150;
+    let py = chy + 330;
+    let bw = (W - SET_PAD * 2 - 18) / 2;
+    if y >= py && y < py + 76 {
+        if x < SET_PAD + bw { return 4; }
+        return 5;
     }
     0
 }
@@ -791,6 +832,85 @@ fn term_hit(x: i32, y: i32, dy: i32) {
     let _ = x;
 }
 
+// ---------------- 18 拨号 ----------------
+
+static mut DIAL_N: usize = 0;
+static mut DIAL_BUF: [u8; 12] = [0; 12];
+
+const DIAL_KEYS: [[&str; 3]; 4] = [
+    ["1", "2", "3"],
+    ["4", "5", "6"],
+    ["7", "8", "9"],
+    ["*", "0", "#"],
+];
+
+fn app_dial(dy: i32) {
+    // 号码显示
+    let num = unsafe { core::str::from_utf8(&DIAL_BUF[..DIAL_N]).unwrap_or("") };
+    let disp = if num.is_empty() { "—" } else { num };
+    paint::panel(32, dy + 104, W - 64, 150, 36, 18);
+    let dw = paint::text_w(disp, 40);
+    text(W / 2 - dw / 2, dy + 150, disp, 40, TEXT);
+    text_c(W / 2, dy + 214, "无基带射频 · 本机不可通话，拨号盘仅界面演示", 16, TEXT3);
+
+    // 3×4 数字盘
+    let kw = (W - 64 - 2 * 22) / 3;
+    let kh = 118;
+    let mut r: i32 = 0;
+    while r < 4 {
+        let mut c: i32 = 0;
+        while c < 3 {
+            let label = DIAL_KEYS[r as usize][c as usize];
+            let x = 32 + c * (kw + 22);
+            let y = dy + 300 + r * (kh + 18);
+            let is0 = label == "0";
+            paint::rrect(x, y, kw, kh, 38, if is0 { 0xF1F4F9 } else { 0xFFFFFF });
+            paint::rrect_stroke(x, y, kw, kh, 38, 1, 0xE3E8F0);
+            text_c(x + kw / 2, y + kh / 2 - 18, label, 36, TEXT);
+            c += 1;
+        }
+        r += 1;
+    }
+
+    // 拨号 / 删除 两个动作：拨号按钮标注“不可用”，不装作能打通
+    let by = dy + 300 + 4 * (kh + 18) + 16;
+    paint::rrect(32, by, (W - 64 - 18) / 2, 84, 42, 0xD9E1EC);
+    text_c(32 + (W - 64 - 18) / 4, by + 26, "拨打", 24, TEXT3);
+    paint::rrect(32 + (W - 64 - 18) / 2 + 18, by, (W - 64 - 18) / 2, 84, 42, 0xFFFFFF);
+    paint::rrect_stroke(32 + (W - 64 - 18) / 2 + 18, by, (W - 64 - 18) / 2, 84, 42, 1, 0xDCE2EC);
+    text_c(32 + (W - 64 - 18) / 2 + 18 + (W - 64 - 18) / 4, by + 26, "删除", 24, TEXT);
+    text_c(W / 2, by + 116, "基带：未接入射频栈（QEMU virt 无蜂窝硬件）", 16, TEXT3);
+}
+
+fn dial_hit(x: i32, y: i32, dy: i32) {
+    let kw = (W - 64 - 2 * 22) / 3;
+    let kh = 118;
+    let by = dy + 300 + 4 * (kh + 18) + 16;
+    let mut r: i32 = 0;
+    while r < 4 {
+        let mut c: i32 = 0;
+        while c < 3 {
+            let bx = 32 + c * (kw + 22);
+            let byy = dy + 300 + r * (kh + 18);
+            if x >= bx && x < bx + kw && y >= byy && y < byy + kh {
+                let k = DIAL_KEYS[r as usize][c as usize];
+                unsafe {
+                    if DIAL_N < DIAL_BUF.len() {
+                        DIAL_BUF[DIAL_N] = k.as_bytes()[0];
+                        DIAL_N += 1;
+                    }
+                }
+                return;
+            }
+            c += 1;
+        }
+        r += 1;
+    }
+    if y >= by && y < by + 84 {
+        if x > W / 2 { unsafe { DIAL_N = DIAL_N.saturating_sub(1); } }
+    }
+}
+
 // ---------------- 5 任务 ----------------
 
 fn app_tasks(dy: i32) {
@@ -803,7 +923,7 @@ fn app_tasks(dy: i32) {
     while i < 3 {
         let x = 32 + i * (cw + 12);
         let y = dy + 104;
-        paint::rrect(x, y, cw, 132, 30, 0xDAE1EB);
+        paint::rrect(x, y, cw, 116, 30, 0xDAE1EB);
         let (lbl, val) = match i {
             0 => ("任务", n as u32),
             1 => ("切换", crate::sched::switches_total()),
@@ -812,42 +932,74 @@ fn app_tasks(dy: i32) {
         text(x + 20, y + 18, lbl, 16, TEXT3);
         let mut b = [0u8; 8];
         let vs = paint::num_str(&mut b, val as u64, 1);
-        text(x + 20, y + 52, vs, 32, TEXT);
+        text(x + 20, y + 50, vs, 30, TEXT);
         i += 1;
     }
 
-    text(36, dy + 268, "调度器任务", 32, TEXT3);
-    if n == 0 {
-        paint::panel(28, dy + 312, W - 56, 210, 30, 18);
-        paint::circle(W / 2, dy + 372, 22, 0xC7D1E1);
-        paint::circle(W / 2, dy + 372, 7, TEXT3);
-        text_c(W / 2, dy + 412, "暂无用户任务", 32, TEXT);
-        text_c(W / 2, dy + 456, "图形栈运行在内核主循环里", 16, TEXT3);
-        text_c(W / 2, dy + 480, "有任务时这里会列出状态与切换统计", 16, TEXT3);
+    // 最近应用（规范二.6）：环形缓冲，记录最近打开的内置应用
+    text(36, dy + 252, "最近应用", 32, TEXT);
+    let rc = super::recent_count();
+    if rc == 0 {
+        paint::panel(28, dy + 296, W - 56, 150, 30, 18);
+        text_c(W / 2, dy + 350, "暂无最近任务", 32, TEXT);
+        text_c(W / 2, dy + 392, "从桌面打开应用后会出现在这里", 16, TEXT3);
     } else {
         let mut k = 0;
-        while k < n && k < 8 {
-            let y = dy + 312 + k as i32 * 96;
-            paint::rrect(28, y, W - 56, 84, 30, 0xDAE1EB);
-            let st = match list[k].state {
-                0 => ("就绪", GREEN),
-                1 => ("运行", ACCENT),
-                2 => ("阻塞", AMBER),
-                _ => ("未知", TEXT3),
-            };
-            paint::circle(56, y + 42, 5, st.1);
+        while k < rc && k < 6 {
+            let id = super::recent_app(k);
+            let (nm, ik) = meta(id);
+            let y = dy + 296 + k as i32 * 92;
+            paint::rrect(28, y, W - 56, 80, 28, 0xDAE1EB);
+            icons::draw(ik, 48, y + 22, 36, TEXT2);
+            text(100, y + 16, nm, 30, TEXT);
+            let st = super::life_state(id);
+            let (stxt, scol) = match st { 2 => ("前台", ACCENT), 1 => ("后台", AMBER), _ => ("停止", TEXT3) };
+            text_r(W - 150, y + 24, stxt, 16, scol);
+            // 强制停止小钮
+            paint::rrect(W - 130, y + 18, 102, 44, 22, 0xEDEFF4);
+            text_c(W - 79, y + 28, "停止", 16, TEXT2);
+            k += 1;
+        }
+        // 清除全部
+        let cy2 = dy + 296 + rc.min(6) as i32 * 92 + 8;
+        paint::rrect(28, cy2, W - 56, 68, 34, 0xF1F4F9);
+        text_c(W / 2, cy2 + 22, "清除全部最近任务", 22, TEXT2);
+    }
+
+    // 调度器概览（压缩在底部）
+    text(36, dy + 820, "调度器概览", 32, TEXT3);
+    if n == 0 {
+        text_c(W / 2, dy + 880, "图形栈运行在内核主循环里，无独立用户进程", 16, TEXT3);
+    } else {
+        let mut k = 0;
+        while k < n && k < 5 {
+            let y = dy + 872 + k as i32 * 72;
             let nm = core::str::from_utf8(&list[k].name).unwrap_or("?");
             let nm = if nm.is_empty() { "-" } else { nm };
-            text(76, y + 26, nm, 32, TEXT);
-            let mut b = [0u8; 8];
-            let ids = paint::num_str(&mut b, list[k].id as u64, 1);
-            text_r(W - 48, y + 30, st.0, 16, st.1);
-            text(76 + text_w(nm, 32) + 12, y + 32, ids, 16, TEXT3);
+            text(48, y, nm, 24, TEXT);
+            let st = match list[k].state { 0 => "就绪", 1 => "运行", 2 => "阻塞", _ => "?" };
+            text_r(W - 48, y, st, 16, TEXT3);
             k += 1;
         }
     }
+    text_c(W / 2, dy + 1020, "说明：当前为单机演示，后台不常驻独立进程；状态仅记录本次开机会话", 16, TEXT3);
+}
 
-    text_c(W / 2, dy + 1020, "Aster 调度器 · 协程式时间片", 16, TEXT3);
+/// 任务页命中：行内“停止”按钮与“清除全部”
+fn tasks_hit(x: i32, y: i32, dy: i32) {
+    let rc = super::recent_count();
+    if rc == 0 { return; }
+    let mut k = 0;
+    while k < rc && k < 6 {
+        let yy = dy + 296 + k as i32 * 92;
+        if x >= W - 130 && x < W - 28 && y >= yy + 18 && y < yy + 62 {
+            super::recent_kill(k);
+            return;
+        }
+        k += 1;
+    }
+    let cy2 = dy + 296 + rc.min(6) as i32 * 92 + 8;
+    if y >= cy2 && y < cy2 + 68 { super::recent_clear(); }
 }
 
 // ---------------- 6 文件 ----------------
@@ -886,35 +1038,39 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.1.6 · 雾白", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.1.7 · 雾白", 16, TEXT3);
 
-    let rows: [(&str, &str); 6] = [
+    let rows: [(&str, &str); 10] = [
         ("内核", "aster-kernel 0.1.0"),
         ("架构", "AArch64 · 裸机"),
+        ("处理器", "Cortex-A72 · 单核"),
+        ("内存", "512 MiB"),
+        ("存储", "8 MiB · virtio-blk"),
+        ("基带", "无射频（模拟）"),
         ("显示", "720x1560 XRGB8888"),
         ("输入", "virtio-tablet 触摸"),
         ("引导", "ASTER-BOOT · AVP"),
         ("许可", "MIT · 无定工作室"),
     ];
     let mut i = 0;
-    while i < 6 {
-        let y = dy + 380 + i as i32 * 62;
+    while i < 10 {
+        let y = dy + 372 + i as i32 * 54;
         text(40, y, rows[i].0, 16, TEXT3);
-        text_r(W - 40, y + 2, rows[i].1, 24, TEXT2);
-        paint::rect(40, y + 40, W - 80, 1, 0xE3E9F2);
+        text_r(W - 40, y + 2, rows[i].1, 22, TEXT2);
+        paint::rect(40, y + 36, W - 80, 1, 0xE3E9F2);
         i += 1;
     }
 
     // 运行环境：规范 8.10 / 11.1 —— 必须如实标注模拟环境，不能写成真机
-    text(40, dy + 780, "运行环境", 16, TEXT3);
-    pages::card(28, dy + 806, W - 56, 150, 26);
-    text(48, dy + 826, "QEMU virt · TCG 软件模拟", 24, TEXT);
-    text(48, dy + 862, "无 KVM · 无真实射频/传感器 · 未上真机", 16, TEXT3);
-    text(48, dy + 894, "能力边界以本页与 README 为准，不宣称硬件已验收", 16, TEXT3);
+    text(40, dy + 940, "运行环境", 16, TEXT3);
+    pages::card(28, dy + 966, W - 56, 132, 26);
+    text(48, dy + 986, "QEMU virt · TCG 软件模拟", 24, TEXT);
+    text(48, dy + 1022, "无 KVM · 无真实射频/传感器 · 未上真机", 16, TEXT3);
+    text(48, dy + 1054, "能力边界以本页与 README 为准，不宣称硬件已验收", 16, TEXT3);
 
     // 安全状态：规范 9.12 —— 未实现的能力必须显示未实现，不能一律 PASS
-    text(40, dy + 992, "安全状态", 16, TEXT3);
-    pages::card(28, dy + 1018, W - 56, 262, 26);
+    text(40, dy + 1130, "安全状态", 16, TEXT3);
+    pages::card(28, dy + 1156, W - 56, 232, 26);
     let sec: [(&str, &str, bool); 4] = [
         ("引导镜像 SHA-256", "已校验 PASS", true),
         ("EX3 签名链", "已绑定 PASS", true),
@@ -923,13 +1079,13 @@ fn app_about(dy: i32) {
     ];
     let mut k = 0;
     while k < 4 {
-        let y = dy + 1040 + k as i32 * 60;
+        let y = dy + 1176 + k as i32 * 54;
         text(48, y + 6, sec[k].0, 24, TEXT);
         text_r(W - 48, y + 10, sec[k].1, 16, if sec[k].2 { GREEN } else { TEXT3 });
-        if k < 3 { paint::rect(48, y + 46, W - 96, 1, 0xE3E9F2); }
+        if k < 3 { paint::rect(48, y + 40, W - 96, 1, 0xE3E9F2); }
         k += 1;
     }
-    text_c(W / 2, dy + 1310, "Aster OS · 手机形态移植 · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1430, "Aster OS · 手机形态移植 · 无定工作室", 16, TEXT3);
 }
 
 // ---------------- 8 星语 ----------------
@@ -1097,6 +1253,7 @@ pub fn draw(id: u8, dy: i32) {
         14 => app_touch(dy),
         16 => pages::app_dev(dy),
         17 => app_sysupd(dy),
+        18 => app_dial(dy),
         _ => {}
     }
 }
@@ -1107,6 +1264,7 @@ pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
         2 => { calc_hit(x, y, dy); 6 }
         3 => settings_hit(x, y, dy),
         4 => { term_hit(x, y, dy); 6 }
+        5 => { tasks_hit(x, y, dy); 6 }
         7 => pages::apk_hit(x, y, dy),
         8 => pages::store_hit(x, y, dy),
         9 => pages::net_hit(x, y, dy),
@@ -1114,6 +1272,7 @@ pub fn tap(id: u8, x: i32, y: i32, dy: i32) -> u8 {
         11 => pages::update_hit(x, y, dy),
         16 => pages::dev_hit(x, y, dy),
         17 => sysupd_hit(x, y, dy),
+        18 => { dial_hit(x, y, dy); 6 }
         12 => {
             if y > dy + 300 && y < dy + 350 {
                 if super::dev_tap() { return 6; }

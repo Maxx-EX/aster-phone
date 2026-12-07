@@ -43,6 +43,7 @@ pub const DATA: u8 = 30;
 pub const MOON: u8 = 31;
 pub const VOL: u8 = 32;
 pub const BRIGHT: u8 = 33;
+pub const DIAL: u8 = 34;
 
 /// 在 (x,y,s,s) 的方框里画一个图标，col 为线色
 pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
@@ -337,6 +338,14 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
                 i += 1;
             }
         }
+        DIAL => {
+            // 听筒：两段耳麦 + 连接弧，沿对角线排布
+            poly(&[(cx - px(26.0), cy - px(22.0)), (cx - px(16.0), cy - px(12.0)),
+                   (cx - px(24.0), cy - px(2.0)), (cx - px(16.0), cy + px(6.0))], w, col);
+            poly(&[(cx + px(26.0), cy + px(22.0)), (cx + px(16.0), cy + px(12.0)),
+                   (cx + px(24.0), cy + px(2.0)), (cx + px(16.0), cy - px(6.0))], w, col);
+            line(cx - px(20.0), cy - px(16.0), cx + px(20.0), cy + px(16.0), thin, col);
+        }
         _ => {}
     }
 }
@@ -365,6 +374,7 @@ pub fn hue(k: u8) -> u32 {
         CLOUD => 0x4B5C70,
         DATA => 0x659082,
         MOON => 0x474E73,
+        DIAL => 0x4F7FA8,
         _ => 0x6F7D95,
     }
 }

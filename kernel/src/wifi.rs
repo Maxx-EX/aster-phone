@@ -260,6 +260,12 @@ pub fn is_connected() -> bool { unsafe { STATE == State::Connected } }
 /// 已输入密码长度（界面画掩码点用）。
 pub fn pwd_len() -> usize { unsafe { PWD_LEN } }
 
+/// 密码是否明文可见（眼睛切换）。
+pub fn show_pwd() -> bool { unsafe { SHOW_PWD } }
+
+/// 取已输入密码的第 i 个字符，越界返回 0。
+pub fn pwd_at(i: usize) -> u8 { unsafe { if i < PWD_LEN { PWD[i] } else { 0 } } }
+
 /// 当前选中热点是否为加密网络。
 pub fn selected_secured() -> bool {
     unsafe { SEL >= 0 && (SEL as usize) < AP_N && APS[SEL as usize].sec != Sec::Open }

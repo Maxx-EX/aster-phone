@@ -484,19 +484,30 @@ pub fn app_net(dy: i32) {
 
     let by = y3 + NET_AP_CARD_H + 18;
     if crate::wifi::editing() {
-        // 加密热点密码条：掩码点 + 长度提示，软键盘在底部弹出（按钮收在键盘上沿之上）
+        // 加密热点密码条：掩码点 / 明文可切换，软键盘在底部弹出（按钮收在键盘上沿之上）
         card(24, by, W - 48, 64, 20);
         text(48, by + 12, "Wi-Fi 密码", 16, TEXT3);
         let n = crate::wifi::pwd_len();
-        let mut dx = 48;
-        let mut d = 0;
-        while d < n {
-            paint::circle(dx, by + 42, 5, TEXT);
-            dx += 18;
-            d += 1;
+        let show = crate::wifi::show_pwd();
+        if show {
+            let mut pb = [0u8; 32];
+            let mut k = 0;
+            while k < n && k < 32 { pb[k] = crate::wifi::pwd_at(k); k += 1; }
+            let ps = core::str::from_utf8(&pb[..n]).unwrap_or("");
+            text(48, by + 34, ps, 16, TEXT);
+        } else {
+            let mut dx = 48;
+            let mut d = 0;
+            while d < n {
+                paint::circle(dx, by + 42, 5, TEXT);
+                dx += 18;
+                d += 1;
+            }
         }
         let hint = if n < 8 { "至少 8 位" } else { "回车连接" };
-        text_r(W - 48, by + 22, hint, 16, if n < 8 { AMBER } else { GREEN });
+        text_r(W - 150, by + 38, hint, 16, if n < 8 { AMBER } else { GREEN });
+        // 眼睛切换：标签行右侧「显示 / 隐藏」
+        text_r(W - 48, by + 14, if show { "隐藏" } else { "显示" }, 16, ACCENT);
         btn(240, by + 76, 200, 56, "连接", true);
         btn(456, by + 76, W - 480, 56, "断开", false);
     } else {
@@ -601,6 +612,11 @@ pub fn net_hit(x: i32, y: i32, dy: i32) -> u8 {
     let by = y3 + NET_AP_CARD_H + 18;
     let ed = crate::wifi::editing();
     if ed {
+        // 眼睛切换：标签行右侧的「显示 / 隐藏」
+        if y >= by + 4 && y < by + 34 && x > W - 150 {
+            crate::wifi::toggle_show();
+            return 6;
+        }
         // 编辑态只有 连接 / 断开，按钮在密码条下方
         if y >= by + 76 && y < by + 132 {
             if x >= 240 && x < 440 {
@@ -767,7 +783,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.2.2 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.2.3 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

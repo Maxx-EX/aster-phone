@@ -408,7 +408,9 @@ fn char_adv(ch: char, t: i32, size: i32) -> i32 {
     if ch == ' ' { return (size * 5 / 16).max(3); }
     if ch.is_ascii() {
         let (_, adv, gh) = ascii_metric(ch as u8, t);
-        return (size * adv / gh).max(size * 5 / 16) + (size / 16).max(1);
+        // 窄字母（i/l/r/t/f/./括号）墨迹本来就窄，下限取 3/16 字高即可；
+        // 以前用 5/16 会把这些字强行顶宽，英文单词被拉成一字一空隙。
+        return (size * adv / gh).max(size * 3 / 16) + (size / 16).max(1);
     }
     size
 }

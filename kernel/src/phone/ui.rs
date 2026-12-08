@@ -15,7 +15,7 @@ use super::theme::{self, ACCENT, ACCENT_DEEP, PINK, TEXT, TEXT2, TEXT3};
 use crate::rtc;
 
 pub const STATUS_H: i32 = 62;
-pub const SHADE_MAX: i32 = 900;
+pub const SHADE_MAX: i32 = 930;
 /// 下拉手势的起始热区高度：覆盖状态栏 + 时钟下的整块留白，和桌面图标网格（GRID_Y0=330）相接。
 pub const PULL_ZONE: i32 = 330;
 
@@ -242,11 +242,16 @@ pub fn dock_hit(x: i32, y: i32) -> i8 {
     -1
 }
 
-/// 网格命中（mod 与绘制共用同一套公式，避免手感与画面错位）
+/// 网格命中（mod 与绘制共用同一套公式，避免手感与画面错位）。
+/// 末行不足一整行时，整行在四列宽度内居中，不靠左留半列空当。
 pub fn grid_pos(i: i32) -> (i32, i32) {
     let c = i % GRID_COLS;
     let r = i / GRID_COLS;
-    (c * CELL_W + (CELL_W - ICON_S) / 2, GRID_Y0 + r * GRID_PITCH)
+    let total = apps::HOME_COUNT;
+    let rows = (total + GRID_COLS - 1) / GRID_COLS;
+    let last = total - (rows - 1) * GRID_COLS;
+    let off = if r == rows - 1 && last < GRID_COLS { (GRID_COLS - last) * CELL_W / 2 } else { 0 };
+    (c * CELL_W + (CELL_W - ICON_S) / 2 + off, GRID_Y0 + r * GRID_PITCH)
 }
 
 pub fn home_screen(hi: &HomeInfo) {
@@ -314,13 +319,13 @@ pub const TILE_GAP: i32 = 14;
 pub const SLIDER_Y0: i32 = 456;
 pub const SLIDER_GAP: i32 = 100;
 pub const SLIDER_H: i32 = 88;
-pub const NOTE_Y: i32 = 660;
+pub const NOTE_Y: i32 = 652;
 
 /// 通知面板高度：按当前通知条数自适应（最多展示 3 条），空态留一整行。
 pub fn note_panel_h() -> i32 {
     let n = super::note_count().min(3);
-    if n == 0 { return 110; }
-    18 + n as i32 * 84 + 14
+    if n == 0 { return 100; }
+    12 + n as i32 * 72 + 10
 }
 /// 滑杆轨道 x 区间（mod.rs 的拖动换算跟着改）
 pub const SL_TRACK_X: i32 = 48;
@@ -490,22 +495,22 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
         let mut i = 0;
         while i < vis {
             let nt = super::note_at(i);
-            let ry = ny + 18 + i as i32 * 84;
+            let ry = ny + 12 + i as i32 * 72;
             rrect_a(nx + 18, ry, 40, 40, 13, paint::mix(0xFFFFFF, nt.hue, 34), 255);
             icons::draw(nt.icon, nx + 26, ry + 8, 24, paint::mix(TEXT, nt.hue, 60));
             text(nx + 72, ry + 2, nt.channel, 16, TEXT3);
             text_r(nx + nw - 18, ry + 2, "刚刚", 16, TEXT3);
-            text(nx + 72, ry + 26, nt.title, 22, TEXT);
-            text(nx + 18, ry + 54, nt.body, 16, TEXT2);
+            text(nx + 72, ry + 24, nt.title, 22, TEXT);
+            text(nx + 18, ry + 48, nt.body, 16, TEXT2);
             i += 1;
         }
     }
 
-    let gy = ny + nh + 16;
+    let gy = ny + nh + 14;
     if hh > 760 {
         text_c(W / 2, gy, "上滑收起", 16, TEXT3);
     }
-    rrect(W / 2 - 60, gy + 22, 120, 5, 3, paint::mix(0xFFFFFF, TEXT3, 150));
+    rrect(W / 2 - 60, gy + 20, 120, 5, 3, paint::mix(0xFFFFFF, TEXT3, 150));
 }
 
 // ---------------- 提示条 ----------------

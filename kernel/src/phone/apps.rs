@@ -49,13 +49,13 @@ pub struct Manifest {
 
 pub fn manifest(i: u8) -> Manifest {
     match i {
-        4 => Manifest { ver: "1.2.1", min_ver: "1.1.0", perms: "终端 · Extreme 可访问", category: "系统工具" },
+        4 => Manifest { ver: "1.2.2", min_ver: "1.1.0", perms: "终端 · Extreme 可访问", category: "系统工具" },
         7 => Manifest { ver: "0.3", min_ver: "1.1.0", perms: "存储 · APK 容器", category: "兼容层" },
-        8 => Manifest { ver: "1.2.1", min_ver: "1.1.0", perms: "存储 · 安装记录", category: "系统工具" },
-        9 => Manifest { ver: "1.2.1", min_ver: "1.1.0", perms: "网络", category: "系统工具" },
-        10 => Manifest { ver: "1.2.1", min_ver: "1.1.0", perms: "权限管理", category: "系统工具" },
+        8 => Manifest { ver: "1.2.2", min_ver: "1.1.0", perms: "存储 · 安装记录", category: "系统工具" },
+        9 => Manifest { ver: "1.2.2", min_ver: "1.1.0", perms: "网络", category: "系统工具" },
+        10 => Manifest { ver: "1.2.2", min_ver: "1.1.0", perms: "权限管理", category: "系统工具" },
         18 => Manifest { ver: "0.1", min_ver: "1.1.7", perms: "电话 · 无射频硬件", category: "通信" },
-        _ => Manifest { ver: "1.2.1", min_ver: "1.1.0", perms: "无敏感权限", category: "内置" },
+        _ => Manifest { ver: "1.2.2", min_ver: "1.1.0", perms: "无敏感权限", category: "内置" },
     }
 }
 
@@ -428,8 +428,8 @@ const SET_G: [(&str, &[SetIt]); 4] = [
         SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全", sub: "AVP + EX3 已校验", val: "已校验", vcol: GREEN, right: R_VALUE, act: 3 },
     ]),
     ("系统", &[
-        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.2.1", vcol: TEXT2, right: R_VALUE, act: 8 },
-        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.2.1", vcol: TEXT2, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.2.2", vcol: TEXT2, right: R_VALUE, act: 8 },
+        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.2.2", vcol: TEXT2, right: R_VALUE, act: 3 },
         SetIt { icon: icons::TERM, hue: AMBER, title: "开发者选项", sub: "已解锁 · 调试与诊断", val: "已解锁", vcol: AMBER, right: R_VALUE, act: 7 },
     ]),
 ];
@@ -506,7 +506,7 @@ fn app_settings(dy: i32) {
         }
         g += 1;
     }
-    text_c(W / 2, dy + 1432, "Aster Phone 1.2.1 · Rust no_std · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1432, "Aster Phone 1.2.2 · Rust no_std · 无定工作室", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
@@ -537,7 +537,7 @@ const SU_RH: i32 = 100;
 
 fn app_sysupd(dy: i32) {
     let rows: [(&str, &str, u8, u32, &str); 5] = [
-        ("软件更新", "1.2.1 · A/B 双槽", icons::UPDATE, ACCENT, "1.2.1"),
+        ("软件更新", "1.2.2 · A/B 双槽", icons::UPDATE, ACCENT, "1.2.2"),
         ("语言和输入法", "简体中文 · 无第三方输入法", icons::TERM, PINK, "zh-CN"),
         ("日期和时间", "系统时钟 · UTC+8", icons::CLOCK, GREEN, "UTC+8"),
         ("重置", "未实现 · 不提供一键清空", icons::POWER, AMBER, "—"),
@@ -591,9 +591,9 @@ fn app_sysupd(dy: i32) {
     paint::panel(SET_PAD, chy, W - SET_PAD * 2, 300, 30, 20);
     text(SET_PAD + 24, chy + 22, "更新记录", 16, TEXT3);
     let log = [
+        ("1.2.2", "商店行数与体积单位 · 网络密码条避让键盘 · 末行图标居中 · 通知卡间距"),
         ("1.2.1", "软键盘接通 · 加密热点密码输入 · 通知栏/商店排版穿模修复"),
         ("1.2.0", "网络页重做 · 热点选中/连接态 · 桌面图标色相与星芒标识"),
-        ("1.1.9", "返回栈与子页面层级 · 返回弹栈回父页面"),
     ];
     let mut li = 0;
     while li < 3 {
@@ -801,7 +801,7 @@ fn run_cmd(line: &str) {
 
 fn app_term(dy: i32) {
     let top = dy + 104;
-    let bottom = if kb_open() { dy + 900 } else { H - 40 };
+    let bottom = if kb_open() { dy + 1010 } else { H - 40 };
     unsafe {
         let mut k = 0;
         let start = if TLN > 10 { TLN - 10 } else { 0 };
@@ -812,9 +812,9 @@ fn app_term(dy: i32) {
             k += 1;
         }
     }
-    // 输入行：紧跟在输出最后一行下面，键盘弹出时贴住键盘上沿
+    // 输入行：紧跟在输出最后一行下面；键盘弹出时贴住键盘上沿
     let rows = unsafe { TLN } as i32;
-    let mut iy = top + rows * 34 + 6;
+    let mut iy = if kb_open() { bottom - 64 } else { top + rows * 34 + 6 };
     if iy > bottom - 64 { iy = bottom - 64; }
     paint::rect(28, iy - 10, W - 56, 1, 0xCBD3E1);
     text(36, iy + 6, "$", 32, GREEN);
@@ -1038,7 +1038,7 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.2.1 · 雾白", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.2.2 · 雾白", 16, TEXT3);
 
     let rows: [(&str, &str); 10] = [
         ("内核", "aster-kernel 0.1.0"),

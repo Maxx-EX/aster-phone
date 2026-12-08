@@ -141,7 +141,7 @@ pub fn apk_hit(x: i32, y: i32, dy: i32) -> u8 {
 static mut ST_TAB: i32 = 0;
 static mut ST_PAGE: i32 = 0;
 static mut ST_INST: [u8; pkgidx::NPKG] = [0; pkgidx::NPKG];
-const ST_ROWS: i32 = 4;
+const ST_ROWS: i32 = 5;
 
 fn st_installed() -> usize {
     let mut n = 0;
@@ -166,7 +166,7 @@ pub fn app_store(dy: i32) {
     }
 
     let list_y = y0 + 108;
-    let rh = 112;
+    let rh = 116;
     let tab = unsafe { ST_TAB };
     if tab == 2 {
         // 安卓包：内置三个真 APK
@@ -239,12 +239,15 @@ pub fn app_store(dy: i32) {
             text_c(62, ry + 36, ns, 24, TEXT);
             text(100, ry + 20, p.name, 24, TEXT);
             text(100, ry + 58, p.desc, 16, TEXT3);
-            let mut bs3 = [0u8; 24];
-            let bs2 = num(&mut bs3, p.size as u64);
-            let verw = text_r(W - 40, ry + 24, p.ver, 16, TEXT2);
-            let _ = verw;
-            let bw = text_r(W - 40, ry + 84, bs2, 16, TEXT3);
-            let _ = bw;
+            let mut bs3 = [0u8; 28];
+            let sv = paint::num_str(&mut bs3, p.size as u64, 0);
+            let sl = sv.len();
+            bs3[sl] = b' ';
+            bs3[sl + 1] = b'K';
+            bs3[sl + 2] = b'B';
+            let bs2 = core::str::from_utf8(&bs3[..sl + 3]).unwrap_or("?");
+            let _ = text_r(W - 40, ry + 24, p.ver, 16, TEXT2);
+            let _ = text_r(W - 40, ry + 84, bs2, 16, TEXT3);
             if unsafe { ST_INST[idx] } != 0 {
                 btn(W - 188, ry + 30, 92, 52, "已装", false);
             } else {
@@ -288,7 +291,7 @@ pub fn store_hit(x: i32, y: i32, dy: i32) -> u8 {
         }
     }
     let list_y = y0 + 108;
-    let rh = 112;
+    let rh = 116;
     let tab = unsafe { ST_TAB };
     if tab == 2 {
         let mut k = 0;
@@ -481,27 +484,27 @@ pub fn app_net(dy: i32) {
 
     let by = y3 + NET_AP_CARD_H + 18;
     if crate::wifi::editing() {
-        // 加密热点密码条：掩码点 + 长度提示，软键盘在底部弹出
-        card(24, by, W - 48, 72, 22);
-        text(48, by + 14, "Wi-Fi 密码", 16, TEXT3);
+        // 加密热点密码条：掩码点 + 长度提示，软键盘在底部弹出（按钮收在键盘上沿之上）
+        card(24, by, W - 48, 64, 20);
+        text(48, by + 12, "Wi-Fi 密码", 16, TEXT3);
         let n = crate::wifi::pwd_len();
         let mut dx = 48;
         let mut d = 0;
         while d < n {
-            paint::circle(dx, by + 48, 5, TEXT);
+            paint::circle(dx, by + 42, 5, TEXT);
             dx += 18;
             d += 1;
         }
         let hint = if n < 8 { "至少 8 位" } else { "回车连接" };
-        text_r(W - 48, by + 26, hint, 16, if n < 8 { AMBER } else { GREEN });
-        btn(240, by + 88, 200, 64, "连接", true);
-        btn(456, by + 88, W - 480, 64, "断开", false);
+        text_r(W - 48, by + 22, hint, 16, if n < 8 { AMBER } else { GREEN });
+        btn(240, by + 76, 200, 56, "连接", true);
+        btn(456, by + 76, W - 480, 56, "断开", false);
     } else {
         btn(24, by, 200, 72, "扫描", false);
         btn(240, by, 200, 72, "连接", true);
         btn(456, by, W - 480, 72, "断开", false);
+        text_c(W / 2, by + 110, crate::wifi::msg_text(), 16, TEXT3);
     }
-    text_c(W / 2, by + 168, crate::wifi::msg_text(), 16, TEXT3);
 }
 
 fn fmt_ip(buf: &mut [u8; 24], ip: [u8; 4]) -> &str {
@@ -596,19 +599,35 @@ pub fn net_hit(x: i32, y: i32, dy: i32) -> u8 {
         i += 1;
     }
     let by = y3 + NET_AP_CARD_H + 18;
-    if y >= by && y < by + 152 {
-        if x < 216 {
+    let ed = crate::wifi::editing();
+    if ed {
+        // 编辑态只有 连接 / 断开，按钮在密码条下方
+        if y >= by + 76 && y < by + 132 {
+            if x >= 240 && x < 440 {
+                if crate::wifi::sel() < 0 {
+                    unsafe { super::toast("先点选一个热点") };
+                } else {
+                    crate::wifi::connect();
+                }
+            } else if x >= 456 {
+                crate::wifi::disconnect();
+                unsafe { super::toast("已断开") };
+            }
+            return 6;
+        }
+    } else if y >= by && y < by + 72 {
+        if x >= 24 && x < 224 {
             crate::wifi::start_scan();
             crate::wifi::enable_demo();
             unsafe { super::toast("已加载界面演示热点（非真实无线）") };
-        } else if x < 448 {
+        } else if x >= 240 && x < 440 {
             if crate::wifi::sel() < 0 {
                 unsafe { super::toast("先点选一个热点") };
             } else {
                 crate::wifi::begin_password();
                 crate::wifi::connect();
             }
-        } else {
+        } else if x >= 456 {
             crate::wifi::disconnect();
             unsafe { super::toast("已断开") };
         }
@@ -748,7 +767,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.2.1 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.2.2 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

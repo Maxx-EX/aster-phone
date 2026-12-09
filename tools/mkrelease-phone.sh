@@ -33,7 +33,7 @@ chmod +x "$STAGE/run-qemu.sh"
 
 cat > "$STAGE/README.txt" <<TXT
 Aster Phone ${VER} —— ARM64 原创移动系统（无 Linux / 无 BSD 代码）
-署名：无定工作室（Null Sector）· programmingscience@foxmail.com
+署名：无定工作室
 
 【这个 ISO 是什么】
 不是 UEFI/GRUB 引导盘。Aster 目前是裸机加载：内核由自带引导器

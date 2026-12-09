@@ -355,4 +355,4 @@ TCG 模拟下实测：全屏清屏 27ms、竖向渐变 15ms/帧、整帧 present
 ## 许可证
 
 MIT。基于 [Maxx-EX/aster-os](https://github.com/Maxx-EX/aster-os)。
-手机界面与 `phone/` 模块由 **无定工作室（Null Sector）** 完成。
+手机界面与 `phone/` 模块由 **无定工作室** 完成。

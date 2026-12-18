@@ -15,11 +15,13 @@ pub mod ui;
 
 use crate::timer;
 use paint::{text, text_c, text_r, H, W};
-use theme::{ACCENT, PINK, TEXT, TEXT2};
+use theme::{ACCENT, ACCENT_DEEP, AMBER, GREEN, PINK, TEXT, TEXT2, TEXT3};
 
 const SCR_LOCK: u8 = 1;
 const SCR_HOME: u8 = 2;
 const SCR_APP: u8 = 3;
+/// ASECBoot：独立安全引导模式。DL 解锁与 Extreme 开启都必须先走完这里。
+const SCR_ASEC: u8 = 4;
 
 static mut SCREEN: u8 = SCR_LOCK;
 static mut APP: u8 = 0;
@@ -28,6 +30,14 @@ static mut DEBUG_TOUCH: bool = false;
 static mut BOOT_HASH_OK: bool = false;
 static mut BOOT_EX3_OK: bool = false;
 static mut BOOT_AVP_US: u64 = 0;
+
+// ASECBoot 状态：TARGET 1 = 解锁 DL 锁，2 = 开启 Extreme
+static mut ASEC_TARGET: u8 = 0;
+static mut ASEC_CODE: [u8; 16] = [0; 16];
+static mut ACODE_LEN: usize = 0;
+static mut ASEC_KB: bool = false;
+static mut ASEC_MSG: &'static str = "";
+static mut ASEC_BACK: u8 = 0; // 0 回桌面，1 回上一个应用
 
 // 动画：1 开应用 2 关应用 3 解锁
 static mut ANIM_KIND: u8 = 0;
@@ -52,6 +62,13 @@ static mut PRESSED: i8 = -1;
 // 提示
 static mut TOAST_MSG: &str = "";
 static mut TOAST_T0: u64 = 0;
+
+// 危险操作确认后：先亮一段红色预警屏，再真正重启/关机（PENDING_POWER 1=重启 2=关机）
+static mut PENDING_POWER: u8 = 0;
+static mut PWR_T0: u64 = 0;
+
+// 解锁后桌面入场动效：HOME_T0 记录回到桌面的时刻，图标按序号错峰升起
+static mut HOME_T0: u64 = 0;
 
 // 最近应用环形缓冲（规范二.6：最近任务 / 切换 / 强制停止）
 const RECENT_MAX: usize = 10;
@@ -149,6 +166,8 @@ pub fn extreme_on_ui() -> bool { crate::shell::extreme_on() }
 pub fn test_mode_on() -> bool { crate::dl::test_mode() }
 
 pub fn wall_index() -> usize { unsafe { WALL } }
+/// 回到桌面的时刻（解锁入场动效用）
+pub fn home_t0() -> u64 { unsafe { HOME_T0 } }
 pub fn debug_touch() -> bool { unsafe { DEBUG_TOUCH } }
 pub fn toggle_debug_touch() { unsafe { DEBUG_TOUCH = !DEBUG_TOUCH; } }
 pub fn cycle_wall() { unsafe { WALL = (WALL + 1) % 4; } }
@@ -226,6 +245,82 @@ fn toast(msg: &'static str) {
     unsafe {
         TOAST_MSG = msg;
         TOAST_T0 = timer::now_ms();
+    }
+}
+
+// ---------------- ASECBoot 安全引导 ----------------
+
+/// 进入 ASECBoot 安全引导：target 1 = 解锁 DL 锁，2 = 开启 Extreme
+pub fn enter_asec(target: u8) {
+    unsafe {
+        ASEC_TARGET = target;
+        ACODE_LEN = 0;
+        ASEC_KB = false;
+        ASEC_MSG = "";
+        ASEC_BACK = if SCREEN == SCR_APP { 1 } else { 0 };
+        SCREEN = SCR_ASEC;
+        SHADE = 0;
+        UNLOCK = 0;
+        ANIM_KIND = 0;
+    }
+}
+
+fn leave_asec() {
+    unsafe {
+        ASEC_KB = false;
+        if ASEC_BACK == 1 && (APP as usize) < apps::COUNT {
+            SCREEN = SCR_APP;
+        } else {
+            SCREEN = SCR_HOME;
+        }
+    }
+}
+
+fn asec_key(c: u8) {
+    unsafe {
+        match c {
+            0x08 | 0x7f => {
+                if ACODE_LEN > 0 { ACODE_LEN -= 1; }
+            }
+            b'\r' | b'\n' => asec_submit(),
+            0x20..=0x7e => {
+                let low = c | 32;
+                let hex = (c >= b'0' && c <= b'9') || (low >= b'a' && low <= b'f');
+                if hex && ACODE_LEN < 16 {
+                    ASEC_CODE[ACODE_LEN] = c;
+                    ACODE_LEN += 1;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn asec_submit() {
+    unsafe {
+        if ASEC_TARGET == 1 {
+            let mut code = [0u8; 16];
+            let mut i = 0;
+            while i < ACODE_LEN { code[i] = ASEC_CODE[i]; i += 1; }
+            let s = core::str::from_utf8(&code[..ACODE_LEN]).unwrap_or("");
+            if crate::dl::check_unlock(s) {
+                crate::shell::mark_asec_done();
+                crate::dl::set_locked(false);
+                toast("DL 锁已解开 · ASECBoot 校验通过");
+                leave_asec();
+            } else {
+                ASEC_MSG = "校验失败：解锁码与本机 EX3 不一致";
+            }
+        } else {
+            if crate::dl::locked() {
+                ASEC_MSG = "前提未满足：请先在 ASECBoot 解开 DL 锁";
+                return;
+            }
+            crate::shell::mark_asec_done();
+            crate::shell::set_extreme(true);
+            toast("Extreme 已开启 · ASECBoot 校验通过");
+            leave_asec();
+        }
     }
 }
 
@@ -319,39 +414,203 @@ fn unlock_slide(now: u64) -> i32 {
 fn confirm_draw() {
     let c = unsafe { CONFIRM };
     if c == 0 { return; }
-    paint::rect_a(0, 0, W, H, 0x0B1017, 120);
+    paint::rect_a(0, 0, W, H, 0x0B1017, 150);
     let x = 56;
-    let y = 560;
+    let y = 540;
     let w = W - 112;
-    let h = 300;
-    paint::rrect_a(x, y, w, h, 30, 0xFFFFFF, 255);
-    paint::rrect_stroke(x, y, w, h, 30, 1, 0xE3E8F0);
-    let title = if c == 1 { "重启设备" } else { "关机" };
+    let h = 340;
+    // 红色警告卡：淡红底 + 红描边，而不是普通白卡
+    paint::rrect_a(x, y, w, h, 30, 0xFFF1F0, 255);
+    paint::rrect_stroke(x, y, w, h, 30, 1, 0xE3A6A2);
+    // 红色警示三角徽标
+    let ic = x + 52;
+    paint::circle(ic, y + 64, 30, 0xC0392B);
+    paint::poly(&[(ic, y + 48), (ic - 14, y + 74), (ic + 14, y + 74)], 4, 0xFFFFFF);
+    paint::circle(ic, y + 68, 3, 0xFFFFFF);
+    paint::rect(ic - 1, y + 71, 2, 6, 0xFFFFFF);
+    let title = if c == 1 { "确认重启设备？" } else { "确认关机？" };
+    paint::text(x + 100, y + 52, title, 30, 0x940000);
     let body = if c == 1 { "重启会中断当前会话，未保存的临时状态将丢失。" } else { "关机后需要重新引导镜像才能回到桌面。" };
-    paint::text_c(W / 2, y + 44, title, 32, theme::TEXT);
-    paint::text(x + 28, y + 108, body, 16, theme::TEXT2);
-    paint::text(x + 28, y + 148, "这是危险操作，需要二次确认。", 16, theme::TEXT3);
+    paint::text(x + 32, y + 128, body, 16, TEXT2);
+    paint::text(x + 32, y + 162, "这是危险操作，数据可能无法恢复，请勿强制断电。", 16, 0xC0392B);
     let bw = (w - 72) / 2;
-    let by = y + 210;
+    let by = y + 230;
     paint::rrect(x + 24, by, bw, 72, 36, 0xF1F4F9);
-    paint::text_c(x + 24 + bw / 2, by + 24, "取消", 24, theme::TEXT2);
-    paint::rrect(x + 48 + bw, by, bw, 72, 36, theme::ACCENT);
+    paint::text_c(x + 24 + bw / 2, by + 24, "取消", 24, TEXT2);
+    paint::rrect(x + 48 + bw, by, bw, 72, 36, 0xC0392B);
     paint::text_c(x + 48 + bw + bw / 2, by + 24, "确认", 24, 0xFFFFFF);
 }
 
 fn confirm_tap(x: i32, y: i32) {
     let c = unsafe { CONFIRM };
     if c == 0 { return; }
-    let y0 = 560 + 210;
+    let y0 = 540 + 230;
     if y < y0 || y > y0 + 72 { return; }
     let x0 = 56;
     let bw = (W - 112 - 72) / 2;
     if x < x0 + 24 + bw {
         unsafe { CONFIRM = 0; }
     } else {
-        unsafe { CONFIRM = 0; }
-        if c == 1 { toast("正在重启…"); timer::spin_ms(300); crate::power::reboot(); }
-        else { toast("正在关机…"); timer::spin_ms(300); crate::power::poweroff(); }
+        unsafe {
+            CONFIRM = 0;
+            PENDING_POWER = c;
+            PWR_T0 = timer::now_ms();
+        }
+    }
+}
+
+/// 危险操作红色全屏预警：确认后、真正断电/重启前，先亮这段红屏
+fn pwr_warn_draw() {
+    let p = unsafe { PENDING_POWER };
+    if p == 0 { return; }
+    paint::rect(0, 0, W, H, 0x5A0E0E);
+    paint::glow(W / 2, 560, 360, 0xC0392B, 90);
+    // 顶部警示三角
+    let ic = W / 2;
+    paint::circle(ic, 380, 64, 0xC0392B);
+    paint::poly(&[(ic, 350), (ic - 30, 402), (ic + 30, 402)], 8, 0xFFFFFF);
+    paint::circle(ic, 392, 5, 0xFFFFFF);
+    paint::rect(ic - 3, 396, 6, 16, 0xFFFFFF);
+    let title = if p == 1 { "正在重启设备" } else { "正在关机" };
+    paint::text_c(W / 2, 520, title, 40, 0xFFFFFF);
+    paint::text_c(W / 2, 600, "危险操作 · 未保存的临时状态将丢失", 20, paint::mix(0xFFFFFF, 0xE3A6A2, 120));
+    paint::text_c(W / 2, 648, "请不要断开电源，等待系统重新引导", 16, paint::mix(0xFFFFFF, 0xE3A6A2, 160));
+    // 底部进度条
+    let el = timer::now_ms().saturating_sub(unsafe { PWR_T0 });
+    let k = (el.min(1400) * 256 / 1400) as u32;
+    let pw = (W - 220) * (k as i32) / 256;
+    paint::rrect(110, 760, W - 220, 10, 5, 0x8A2323);
+    paint::rrect(110, 760, pw as i32, 10, 5, 0xFFFFFF);
+}
+
+// ---------------- ASECBoot 绘制与命中 ----------------
+
+const ASEC_CARD_Y: i32 = 110;
+const ASEC_CARD_H: i32 = 1120;
+
+fn render_asec(_now: u64) {
+    theme::app_bg();
+    paint::rect_a(0, 0, W, H, 0x0B1017, 70);
+
+    let target = unsafe { ASEC_TARGET };
+    let cx = 36;
+    let cw = W - 72;
+    pages::card(cx, ASEC_CARD_Y, cw, ASEC_CARD_H, 34);
+
+    // 头部：盾形徽标 + 标题
+    let hc = W / 2;
+    paint::glow(hc, ASEC_CARD_Y + 104, 96, ACCENT, 38);
+    paint::circle(hc, ASEC_CARD_Y + 104, 44, paint::mix(0xE7ECF4, ACCENT, 40));
+    paint::ring(hc, ASEC_CARD_Y + 104, 44, 2, ACCENT);
+    icons::draw(icons::SHIELD, hc - 24, ASEC_CARD_Y + 80, 48, 0xFFFFFF);
+    text_c(hc, ASEC_CARD_Y + 176, "ASECBoot 安全引导", 32, TEXT);
+    text_c(hc, ASEC_CARD_Y + 218, "独立安全校验 · 提权必经模式", 16, TEXT3);
+
+    // 引导校验清单
+    let cy0 = ASEC_CARD_Y + 262;
+    text(cx + 30, cy0, "引导校验", 16, TEXT3);
+    pages::card(cx + 16, cy0 + 30, cw - 32, 196, 26);
+    let ex3_ok = unsafe { BOOT_EX3_OK };
+    let avp_ok = unsafe { BOOT_HASH_OK };
+    let stages: [(&str, bool); 3] = [
+        ("EX3 设备指纹", ex3_ok),
+        ("AVP 镜像签名", avp_ok),
+        ("安全引导握手", true),
+    ];
+    let mut i = 0;
+    while i < 3 {
+        let ry = cy0 + 58 + i * 58;
+        let ok = stages[i as usize].1;
+        paint::circle(cx + 52, ry + 14, 16, if ok { GREEN } else { AMBER });
+        if ok {
+            paint::poly(&[(cx + 45, ry + 14), (cx + 50, ry + 19), (cx + 60, ry + 9)], 3, 0xFFFFFF);
+        }
+        text(cx + 84, ry + 6, stages[i as usize].0, 24, TEXT);
+        text_r(W - cx - 44, ry + 10, if ok { "通过" } else { "待校验" }, 16, if ok { GREEN } else { AMBER });
+        i += 1;
+    }
+
+    // 目标动作说明
+    let by = cy0 + 272;
+    if target == 1 {
+        let dl = dl_locked();
+        text(cx + 30, by, "DL 锁（设备锁）", 16, TEXT3);
+        text_r(W - cx - 44, by, if dl { "已锁定" } else { "已解锁" }, 16, if dl { AMBER } else { GREEN });
+
+        // 16 位解锁码输入条
+        let bar_y = by + 44;
+        pages::card(cx + 16, bar_y, cw - 32, 96, 22);
+        let len = unsafe { ACODE_LEN };
+        let cell = (cw - 32 - 48) / 16;
+        let mut k = 0;
+        while k < 16 {
+            let sx = cx + 40 + k * cell;
+            if (k as usize) < len {
+                paint::circle(sx + cell / 2, bar_y + 48, 6, TEXT);
+            } else {
+                paint::rect_a(sx + cell / 2 - 1, bar_y + 36, 2, 24, 0x000000, 22);
+            }
+            k += 1;
+        }
+        text(cx + 30, bar_y + 116, "解锁码由刷机软件按本机 EX3 派生（16 位十六进制）", 16, TEXT3);
+        text(cx + 30, bar_y + 150, "EX3 指纹：", 16, TEXT3);
+        text(cx + 150, bar_y + 150, crate::dl::ex3_hex(), 16, TEXT2);
+    } else {
+        pages::card(cx + 16, by, cw - 32, 176, 26);
+        text(cx + 44, by + 30, "前置条件", 16, TEXT3);
+        text(cx + 44, by + 62, "DL 锁已解锁", 24, if dl_locked() { AMBER } else { GREEN });
+        text(cx + 44, by + 112, "Extreme 等同安卓 root，开启后底层命令放开；", 16, TEXT2);
+        text(cx + 44, by + 140, "本次会话有效，重启复位。", 16, TEXT3);
+    }
+
+    // 错误/提示信息
+    let msg = unsafe { ASEC_MSG };
+    if !msg.is_empty() {
+        text_c(W / 2, ASEC_CARD_Y + ASEC_CARD_H - 230, msg, 16, 0x940000);
+    }
+
+    // 主按钮 / 取消
+    let btn_y = ASEC_CARD_Y + ASEC_CARD_H - 170;
+    pages::btn(cx + 16, btn_y, cw - 32, 80, if target == 1 { "校验并解锁" } else { "开启 Extreme" }, true);
+    pages::btn(cx + 16, btn_y + 100, cw - 32, 72, "取消", false);
+
+    if unsafe { ASEC_KB } {
+        kbd::draw(H - kbd::H_KB);
+    }
+}
+
+fn asec_tap(x: i32, y: i32) {
+    unsafe {
+        if ASEC_KB {
+            let k = kbd::hit(x, y, H - kbd::H_KB);
+            match k {
+                kbd::K_BACK => asec_key(8),
+                kbd::K_ENTER => asec_key(b'\r'),
+                0 => {}
+                other => asec_key(other as u8),
+            }
+            return;
+        }
+        let cx = 36;
+        let cw = W - 72;
+        let btn_y = ASEC_CARD_Y + ASEC_CARD_H - 170;
+        if y >= btn_y && y < btn_y + 80 {
+            asec_submit();
+            return;
+        }
+        if y >= btn_y + 100 && y < btn_y + 172 {
+            leave_asec();
+            return;
+        }
+        // 点输入条弹出软键盘（仅 DL 解锁目标）
+        if ASEC_TARGET == 1 {
+            let by = ASEC_CARD_Y + 262 + 272;
+            let bar_y = by + 44;
+            if y >= bar_y && y < bar_y + 96 {
+                ASEC_KB = true;
+            }
+        }
+        let _ = (x, cx, cw);
     }
 }
 
@@ -376,6 +635,7 @@ fn render(now: u64) {
                     ui::shade(SHADE, WALL, &*(&raw const TRAY));
                 }
             }
+            SCR_ASEC => render_asec(now),
             _ => {
                 let dy = anim_dy(now);
                 if dy > 0 {
@@ -403,6 +663,7 @@ fn render(now: u64) {
         }
 
         confirm_draw();
+        pwr_warn_draw();
     }
 }
 
@@ -537,11 +798,14 @@ fn handle_touch(now: u64) {
                     REGION = 5;
                     SHADE0 = SHADE;
                 } else if SCREEN == SCR_HOME && y < ui::PULL_ZONE && SHADE == 0 {
-                    // 下拉热区覆盖整块顶部留白（0..330），不再只有 74px 状态栏，
+                    // 下拉热区覆盖整块顶部留白（0..PULL_ZONE），不再只有 74px 状态栏，
                     // 否则鼠标/手指从状态栏下沿往下拉会落在热区外，表现为"划不动"。
                     REGION = 1;
-                } else if SCREEN == SCR_APP && x < 30 {
+                } else if SCREEN == SCR_APP && x < 40 {
+                    // 侧滑返回热区加宽到 40px，跟手更容易触发
                     REGION = 3;
+                } else if SCREEN == SCR_ASEC {
+                    REGION = 6;
                 } else if SCREEN == SCR_HOME {
                     let c = app_cell(x, y);
                     if c >= 0 {
@@ -559,30 +823,35 @@ fn handle_touch(now: u64) {
                 if unsafe { CONFIRM > 0 } {
                     confirm_tap(X0, Y0);
                 } else if REGION == 1 {
-                    SHADE = if dy > 180 { ui::SHADE_MAX } else { 0 };
+                    SHADE = if dy > 110 { ui::SHADE_MAX } else { 0 };
                 } else if REGION == 5 {
-                    if !MOVED && dt < 600 {
+                    if !MOVED && dt < 700 {
                         shade_toggle(X0, Y0);
-                    } else if dy < -240 {
+                    } else if dy < -140 {
                         SHADE = 0;
                     } else {
                         SHADE = ui::SHADE_MAX;
                     }
                 } else if REGION == 3 {
-                    if dx > 70 { go_home(); }
+                    if dx > 46 { go_home(); }
+                } else if REGION == 6 {
+                    asec_tap(X0, Y0);
                 } else if REGION == 4 {
-                    if !MOVED && dt < 600 {
+                    // 上滑解锁：跟手位移达 56px，或快速上甩（<180ms 且 36px）即解锁
+                    let fling = dt < 180 && dy < -36;
+                    if !MOVED && dt < 700 {
                         on_tap(X0, Y0, now);
-                    } else if dy < -90 || UNLOCK < -90 {
+                    } else if dy < -56 || UNLOCK < -56 || fling {
                         SCREEN = SCR_HOME;
                         ANIM_KIND = 3;
                         ANIM_T0 = now;
                         ANIM_DUR = 300;
+                        HOME_T0 = now;
                         UNLOCK = 0;
                     } else {
                         UNLOCK = 0;
                     }
-                } else if !MOVED && dt < 600 {
+                } else if !MOVED && dt < 700 {
                     on_tap(X0, Y0, now);
                 }
                 PRESSED = -1;
@@ -595,7 +864,7 @@ fn handle_touch(now: u64) {
                 TX = mx;
                 TY = my;
             }
-            if (TX - X0).abs() > 10 || (TY - Y0).abs() > 10 { MOVED = true; }
+            if (TX - X0).abs() > 6 || (TY - Y0).abs() > 6 { MOVED = true; }
             if REGION == 4 {
                 UNLOCK = (TY - Y0).min(0);
             } else if REGION == 1 {
@@ -603,7 +872,7 @@ fn handle_touch(now: u64) {
             } else if REGION == 5 {
                 SHADE = (SHADE0 + (TY - Y0)).clamp(0, ui::SHADE_MAX);
             }
-            if PRESSED >= 0 && ((TX - X0).abs() > 18 || (TY - Y0).abs() > 18) {
+            if PRESSED >= 0 && ((TX - X0).abs() > 12 || (TY - Y0).abs() > 12) {
                 PRESSED = -1;
             }
             if SCREEN == SCR_APP && APP == 14 { apps::touch_trail(TX, TY); }
@@ -663,6 +932,7 @@ fn on_tap(x: i32, y: i32, now: u64) {
                     9 => navigate(9),
                     10 => navigate(10),
                     11 => navigate(11),
+                    12 => enter_asec(if dl_locked() { 1 } else { 2 }),
                     _ => {}
                 }
             }
@@ -703,11 +973,14 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
         while let Some(c) = crate::input::read_char() {
             let in_term = unsafe { SCREEN == SCR_APP && APP == 4 };
             let in_wifi = unsafe { SCREEN == SCR_APP && APP == 9 && crate::wifi::editing() };
+            let in_asec = unsafe { SCREEN == SCR_ASEC && ASEC_KB };
             if in_term {
                 let c = if c == 127 { 8 } else { c };
                 apps::term_char(c);
             } else if in_wifi {
                 crate::wifi::key(if c == 127 { 8 } else { c });
+            } else if in_asec {
+                asec_key(if c == 127 { 8 } else { c });
             }
         }
 
@@ -715,6 +988,12 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
             if ANIM_KIND != 0 && now.saturating_sub(ANIM_T0) >= ANIM_DUR {
                 if ANIM_KIND == 2 { SCREEN = SCR_HOME; }
                 ANIM_KIND = 0;
+            }
+            // 红色预警屏走完，再真正断电/重启
+            if PENDING_POWER != 0 && now.saturating_sub(PWR_T0) >= 1400 {
+                let p = PENDING_POWER;
+                PENDING_POWER = 0;
+                if p == 1 { crate::power::reboot(); } else { crate::power::poweroff(); }
             }
         }
 

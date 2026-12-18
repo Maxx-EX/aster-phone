@@ -425,11 +425,11 @@ const SET_G: [(&str, &[SetIt]); 4] = [
     ]),
     ("安全与隐私", &[
         SetIt { icon: icons::SHIELD, hue: GREEN, title: "权限中心", sub: "6 个应用 · 24 项授权", val: "已授权", vcol: GREEN, right: R_VALUE, act: 10 },
-        SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全", sub: "AVP + EX3 已校验", val: "已校验", vcol: GREEN, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全权限", sub: "DL 锁 · Extreme 必经 ASECBoot", val: "已校验", vcol: GREEN, right: R_VALUE, act: 12 },
     ]),
     ("系统", &[
-        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.2.3", vcol: TEXT2, right: R_VALUE, act: 8 },
-        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.2.3", vcol: TEXT2, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.3.0", vcol: TEXT2, right: R_VALUE, act: 8 },
+        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.3.0", vcol: TEXT2, right: R_VALUE, act: 3 },
         SetIt { icon: icons::TERM, hue: AMBER, title: "开发者选项", sub: "已解锁 · 调试与诊断", val: "已解锁", vcol: AMBER, right: R_VALUE, act: 7 },
     ]),
 ];
@@ -493,11 +493,20 @@ fn app_settings(dy: i32) {
                     pages::switch(W - SET_PAD - 92, y + SET_RH / 2 - 21, on);
                 }
                 _ => {
-                    let col = it.vcol;
-                    let v = if it.act == 4 {
+                    let (v, col) = if it.act == 4 {
                         let names = ["雾白", "晨蓝", "暖沙", "纸白"];
-                        names[super::wall_index() % 4]
-                    } else { it.val };
+                        (names[super::wall_index() % 4], it.vcol)
+                    } else if it.act == 12 {
+                        if super::dl_locked() {
+                            ("DL 已锁定", AMBER)
+                        } else if super::extreme_on_ui() {
+                            ("Extreme 已开", GREEN)
+                        } else {
+                            ("DL 已解锁", GREEN)
+                        }
+                    } else {
+                        (it.val, it.vcol)
+                    };
                     text_r(W - SET_PAD - 44, y + 30, v, 16, col);
                     icons::draw(icons::CHEV, W - SET_PAD - 32, y + 30, 28, TEXT3);
                 }
@@ -506,7 +515,7 @@ fn app_settings(dy: i32) {
         }
         g += 1;
     }
-    text_c(W / 2, dy + 1432, "Aster Phone 1.2.3 · Rust no_std · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1432, "Aster Phone 1.3.0 · Rust no_std · 无定工作室", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
@@ -537,7 +546,7 @@ const SU_RH: i32 = 100;
 
 fn app_sysupd(dy: i32) {
     let rows: [(&str, &str, u8, u32, &str); 5] = [
-        ("软件更新", "1.2.3 · A/B 双槽", icons::UPDATE, ACCENT, "1.2.3"),
+        ("软件更新", "1.3.0 · A/B 双槽", icons::UPDATE, ACCENT, "1.3.0"),
         ("语言和输入法", "简体中文 · 无第三方输入法", icons::TERM, PINK, "zh-CN"),
         ("日期和时间", "系统时钟 · UTC+8", icons::CLOCK, GREEN, "UTC+8"),
         ("重置", "未实现 · 不提供一键清空", icons::POWER, AMBER, "—"),
@@ -591,9 +600,9 @@ fn app_sysupd(dy: i32) {
     paint::panel(SET_PAD, chy, W - SET_PAD * 2, 300, 30, 20);
     text(SET_PAD + 24, chy + 22, "更新记录", 16, TEXT3);
     let log = [
+        ("1.3.0", "ASECBoot 安全门禁 · 液态玻璃界面 · 滑动手感调优 · 设置与图标重构"),
         ("1.2.3", "英文比例字宽修正 · 窄字母不再被拉散 · 网络密码支持明文/掩码切换"),
         ("1.2.2", "商店行数与体积单位 · 网络密码条避让键盘 · 末行图标居中 · 通知卡间距"),
-        ("1.2.1", "软键盘接通 · 加密热点密码输入 · 通知栏/商店排版穿模修复"),
     ];
     let mut li = 0;
     while li < 3 {
@@ -1038,7 +1047,7 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.2.3 · 雾白", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.3.0 · 雾白", 16, TEXT3);
 
     let rows: [(&str, &str); 10] = [
         ("内核", "aster-kernel 0.1.0"),

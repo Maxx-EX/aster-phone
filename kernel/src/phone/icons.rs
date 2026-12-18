@@ -108,12 +108,13 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
             line(cx + px(4.0), cy + px(9.0), cx + px(15.0), cy + px(9.0), thin, col);
         }
         TASKS => {
-            let lens = [16.0f32, 24.0, 12.0];
+            let rows = [-16.0f32, 0.0, 16.0];
             let mut i = 0;
             while i < 3 {
-                let yy = cy - px(17.0) + i * px(17.0);
-                line(cx - px(24.0), yy, cx + px(24.0), yy, px(6.0), paint::mix(col, 0xFFFFFF, 55));
-                line(cx - px(24.0), yy, cx - px(24.0) + px(lens[i as usize]), yy, px(6.0), col);
+                let y = cy + px(rows[i as usize]);
+                paint::rrect_stroke(cx - px(26.0), y - px(8.0), px(16.0), px(16.0), px(5.0), thin, col);
+                poly(&[(cx - px(23.0), y - px(1.0)), (cx - px(19.0), y + px(3.0)), (cx - px(13.0), y - px(4.0))], thin, col);
+                line(cx - px(4.0), y, cx + px(26.0), y, px(6.0), paint::mix(col, 0xFFFFFF, 55));
                 i += 1;
             }
         }
@@ -273,15 +274,13 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
             paint::circle(cx, cy, px(4.0), col);
         }
         APK => {
-            paint::rrect_stroke(cx - px(21.0), cy - px(30.0), px(42.0), px(60.0), px(11.0), w, col);
-            // 安卓小机器人：头 + 触角 + 两只眼
-            paint::arc(cx, cy - px(2.0), px(13.0), 180, 360, thin, col);
-            line(cx - px(13.0), cy - px(2.0), cx + px(13.0), cy - px(2.0), thin, col);
-            line(cx - px(8.0), cy - px(14.0), cx - px(11.0), cy - px(20.0), thin, col);
-            line(cx + px(8.0), cy - px(14.0), cx + px(11.0), cy - px(20.0), thin, col);
-            paint::circle(cx - px(5.0), cy - px(7.0), px(2.0), col);
-            paint::circle(cx + px(5.0), cy - px(7.0), px(2.0), col);
-            line(cx - px(11.0), cy + px(2.0), cx + px(11.0), cy + px(2.0), thin, col);
+            // 机器人：圆角头 + 触角 + 双眼 + 躯干
+            paint::rrect_stroke(cx - px(18.0), cy - px(16.0), px(36.0), px(28.0), px(10.0), w, col);
+            paint::circle(cx - px(7.0), cy - px(3.0), px(2.2), col);
+            paint::circle(cx + px(7.0), cy - px(3.0), px(2.2), col);
+            line(cx - px(7.0), cy - px(14.0), cx - px(11.0), cy - px(21.0), thin, col);
+            line(cx + px(7.0), cy - px(14.0), cx + px(11.0), cy - px(21.0), thin, col);
+            paint::rrect_stroke(cx - px(14.0), cy + px(15.0), px(28.0), px(14.0), px(6.0), thin, col);
         }
         SUN => {
             paint::ring(cx, cy, px(14.0), thin, col);
@@ -339,14 +338,26 @@ pub fn draw(k: u8, x: i32, y: i32, s: i32, col: u32) {
             }
         }
         DIAL => {
-            // 听筒：两段耳麦 + 连接弧，沿对角线排布
-            poly(&[(cx - px(26.0), cy - px(22.0)), (cx - px(16.0), cy - px(12.0)),
-                   (cx - px(24.0), cy - px(2.0)), (cx - px(16.0), cy + px(6.0))], w, col);
-            poly(&[(cx + px(26.0), cy + px(22.0)), (cx + px(16.0), cy + px(12.0)),
-                   (cx + px(24.0), cy + px(2.0)), (cx + px(16.0), cy - px(6.0))], w, col);
-            line(cx - px(20.0), cy - px(16.0), cx + px(20.0), cy + px(16.0), thin, col);
+            // 经典电话听筒：对角倾斜的听筒轮廓线稿
+            poly(&[
+                (cx - px(28.0), cy - px(24.0)),
+                (cx - px(12.0), cy - px(24.0)),
+                (cx - px(6.0), cy - px(10.0)),
+                (cx + px(6.0), cy + px(2.0)),
+                (cx + px(12.0), cy - px(2.0)),
+                (cx + px(28.0), cy + px(14.0)),
+                (cx + px(28.0), cy + px(28.0)),
+                (cx + px(12.0), cy + px(28.0)),
+                (cx - px(2.0), cy + px(14.0)),
+                (cx - px(14.0), cy + px(2.0)),
+                (cx - px(28.0), cy + px(2.0)),
+            ], w, col);
         }
-        _ => {}
+        _ => {
+            // 兜底：未定义编号也画一个环 + 点，避免图标整颗消失
+            paint::ring(cx, cy, px(24.0), thin, col);
+            paint::circle(cx, cy, px(3.0), col);
+        }
     }
 }
 

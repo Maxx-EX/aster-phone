@@ -13,11 +13,12 @@ use super::icons;
 use super::paint::{self, rect_a, rrect, rrect_a, rrect_grad, rrect_stroke, text, text_c, text_r, text_w, H, W};
 use super::theme::{self, ACCENT, ACCENT_DEEP, PINK, TEXT, TEXT2, TEXT3};
 use crate::rtc;
+use crate::timer;
 
 pub const STATUS_H: i32 = 62;
 pub const SHADE_MAX: i32 = 930;
-/// 下拉手势的起始热区高度：覆盖状态栏 + 时钟下的整块留白，和桌面图标网格（GRID_Y0=330）相接。
-pub const PULL_ZONE: i32 = 330;
+/// 下拉手势的起始热区高度：覆盖状态栏 + 时钟下的整块留白，和桌面图标网格（GRID_Y0=316）相接。
+pub const PULL_ZONE: i32 = 360;
 
 // ---------------- 时间与日期 ----------------
 
@@ -108,6 +109,8 @@ pub fn icon_tile(kind: u8, x: i32, y: i32, s: i32, pressed: bool) {
     let bot = paint::mix(0xEAF0F7, hue, if pressed { 44 } else { 34 });
     paint::rrect_grad(x, y, s2, s2, r, top, bot);
     rect_a(x + r, y + 1, s2 - r * 2, 1, 0xFFFFFF, 240);
+    // 液态玻璃柔高光：上半部一层冷白反光
+    rrect_a(x + r / 2, y + 5, s2 - r, s2 * 2 / 5, r / 2, 0xFFFFFF, 46);
     rrect_stroke(x, y, s2, s2, r, 1, paint::mix(0xFFFFFF, hue, 28));
 
     let col = paint::mix(0x17202B, hue, if pressed { 86 } else { 78 });
@@ -274,14 +277,23 @@ pub fn home_screen(hi: &HomeInfo) {
     let _ = (t, cond);
     text_r(W - 44, 256, "14° · 晴 · 南充", 16, TEXT3);
 
+    // 解锁入场：图标按序号错峰升起（距解锁时刻不足 240ms 的图标仍带位移/淡入）
+    let el = timer::now_ms().saturating_sub(super::home_t0());
     let mut i: i32 = 0;
     while i < apps::HOME_COUNT {
         let id = apps::HOME_ORDER[i as usize];
         let (name, kind) = apps::meta(id);
         let (xi, yi) = grid_pos(i);
         let cx = xi + hi.page_x;
-        icon_tile(kind, cx, yi, ICON_S, hi.pressed_app == i as i8);
-        text_c(cx + ICON_S / 2, yi + ICON_S + 12, name, 22, paint::mix(0xFFFFFF, TEXT, 225));
+        let delay = (i as u64) * 26;
+        let p = if el <= delay { 0u32 } else { ((el - delay) * 256 / 240).min(256) as u32 };
+        let e = paint::ease_out(p);
+        let yoff = (256 - e as i32) * 26 / 256;
+        let fade = e * 255 / 256;
+        let iy = yi + yoff;
+        icon_tile(kind, cx, iy, ICON_S, hi.pressed_app == i as i8);
+        let lab = paint::mix(0xFFFFFF, TEXT, fade.min(225));
+        text_c(cx + ICON_S / 2, iy + ICON_S + 12, name, 22, lab);
         i += 1;
     }
 

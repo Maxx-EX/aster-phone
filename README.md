@@ -3,7 +3,7 @@
 把 [Aster OS](https://github.com/Maxx-EX/aster-os) 从 1024×768 的桌面改造成一台**竖屏、可触摸的手机系统**：
 720×1560（19.5:9）真实帧缓冲、完整开机流程、锁屏上滑解锁、4×4 桌面与 Dock、可拖拽的控制中心、
 白瓷超椭圆图标、5 个新系统页（安卓容器 / 商店 / 网络 / 权限 / 更新）与重构后的设置页。
-**1.2.3**：修正英文比例字宽——窄字母（i/l/r/t/f/./括号）推进宽不再被下限抬高，英文单词不再被拉成一字一空隙；网络加密热点密码条补「显示 / 隐藏」明文切换；全页探针复核安卓 / 文件 / 更新 / 商店三页签 / 设置 / 系统与更新 / 开发者页；**1.2.2**：商店每页 5 行并补体积单位（KB）；网络页密码条与按钮收进键盘上沿之上、编辑态命中区与按钮矩形对齐；桌面末行不足一排时整行居中；通知卡行距与抓手间距收紧；终端键盘弹出时输入行贴住键盘上沿；**1.2.1**：接通软键盘（此前软键盘只画不响应），终端与网络页加密热点共用同一套按键；网络页补密码输入条——掩码点、长度校验、回车连接；修复控制中心通知卡与「上滑收起」抓手重叠、商店分页页码贴边裁切两处穿模；**1.2.0**：网络 / Wi-Fi 页重做——状态卡（链路 · IP / 网关 / DNS / MAC）、流量卡、附近热点列表支持点选高亮、已连接徽标、信号强度分级与加密标识，扫描 / 连接 / 断开三键与状态注脚；桌面图标改为按应用色相的浅彩 squircle，日期前加星芒标识，整体保持自有星芒蓝体系、不照搬安卓配色；**1.1.9**：返回栈与子页面层级——设置进入关于 / 系统与更新等子页面时压栈，返回键弹栈回到父页面，而不是直接回桌面；**1.1.8**：ASP1 应用包格式（清单 / 载荷 SHA-256 / 签名槽）+ 内核解析校验与安装注册表，商店新增「ASP 包」页可装入 / 卸载示例包；**1.1.7**：拨号盘与基带标注、最近任务与三态生命周期、重启/关机二次确认、通知对象列表与通知权限、DL 锁 / Extreme / 测试模式三层安全态、关于页系统信息补全；**1.1.6 起出厂即浅色**，控制中心整段重排。
+**1.3.0**：ASECBoot 安全门禁——DL 锁解锁与 Extreme 开启都必须先走独立安全引导校验（EX3 指纹 / AVP 镜像签名 / 安全握手三道），终端提权命令同样受门禁约束；液态玻璃界面改版（图标柔高光、分层玻璃、圆角与描边统一）；滑动手感调优（解锁 / 下拉 / 侧滑阈值下调、热区加宽、快速上甩补全）；设置页与系统图标重构，未定义编号图标兜底渲染；解锁后桌面图标错峰升起；重启 / 关机前先亮红色危险预警屏。**1.2.3**：修正英文比例字宽——窄字母（i/l/r/t/f/./括号）推进宽不再被下限抬高，英文单词不再被拉成一字一空隙；网络加密热点密码条补「显示 / 隐藏」明文切换；全页探针复核安卓 / 文件 / 更新 / 商店三页签 / 设置 / 系统与更新 / 开发者页；**1.2.2**：商店每页 5 行并补体积单位（KB）；网络页密码条与按钮收进键盘上沿之上、编辑态命中区与按钮矩形对齐；桌面末行不足一排时整行居中；通知卡行距与抓手间距收紧；终端键盘弹出时输入行贴住键盘上沿；**1.2.1**：接通软键盘（此前软键盘只画不响应），终端与网络页加密热点共用同一套按键；网络页补密码输入条——掩码点、长度校验、回车连接；修复控制中心通知卡与「上滑收起」抓手重叠、商店分页页码贴边裁切两处穿模；**1.2.0**：网络 / Wi-Fi 页重做——状态卡（链路 · IP / 网关 / DNS / MAC）、流量卡、附近热点列表支持点选高亮、已连接徽标、信号强度分级与加密标识，扫描 / 连接 / 断开三键与状态注脚；桌面图标改为按应用色相的浅彩 squircle，日期前加星芒标识，整体保持自有星芒蓝体系、不照搬安卓配色；**1.1.9**：返回栈与子页面层级——设置进入关于 / 系统与更新等子页面时压栈，返回键弹栈回到父页面，而不是直接回桌面；**1.1.8**：ASP1 应用包格式（清单 / 载荷 SHA-256 / 签名槽）+ 内核解析校验与安装注册表，商店新增「ASP 包」页可装入 / 卸载示例包；**1.1.7**：拨号盘与基带标注、最近任务与三态生命周期、重启/关机二次确认、通知对象列表与通知权限、DL 锁 / Extreme / 测试模式三层安全态、关于页系统信息补全；**1.1.6 起出厂即浅色**，控制中心整段重排。
 全部跑在自研引导器 + Rust 内核之上，没有 Linux、没有 Android、没有 GPU 加速库——
 每一个像素都是内核里的整数光栅代码画出来的。
 
@@ -59,7 +59,7 @@
 |---|---|---|
 | ![asp](docs/shots/21-asp.jpg) | ![asp-empty](docs/shots/22-asp-empty.jpg) | ![asp-reinstall](docs/shots/23-asp-reinstall.jpg) |
 
-全部截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成，1.2.3 浅色版。
+全部截图在 [`docs/shots/`](docs/shots)，都是 QEMU 里 `screendump` 出来的原始画面（720×1560），没有后期合成，1.3.0 浅色版。
 
 ## 浅色主题（1.1.6）
 
@@ -165,7 +165,7 @@
 - **权限页**：三层安全态只读展示（DL 锁 / Extreme / 测试模式）+ 6 个应用 × 5 项权限（相机 / 麦克风 / 位置 / 存储 / 通知）矩阵，一键全部允许 / 拒绝。
 - **安卓容器**：内置最小 AOSP 子集——ZIP 读取、DEX 解析与解释执行、Canvas 指令、`onTouch` 事件回传，
   能直接跑仓库自带 demo APK（`assets/demo*.apk`），画布 320×200 居中放大直写帧缓冲。
-- **更新页**：当前版本 1.2.3 / 内置 1.0.6、A/B 槽位状态与切换（`update::set_slot`）、AUP1 包头说明；系统与更新页底部附重启 / 关机（二次确认）。
+- **更新页**：当前版本 1.3.0 / 内置 1.0.6、A/B 槽位状态与切换（`update::set_slot`）、AUP1 包头说明；系统与更新页底部附重启 / 关机（二次确认）。
 
 ## 镜像：ISO 与 IMG
 
@@ -173,13 +173,13 @@
 
 | 文件 | 说明 |
 |---|---|
-| `aster-os-1.2.3.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
-| `aster-os-1.2.3-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.2.3.elf` 可验证"引导器读盘 → 验签 → 启动" |
-| `aster-boot-1.2.3.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
-| `aster-boot-disk-1.2.3.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
+| `aster-os-1.3.0.iso` | 发行介质：`boot/` 自包含引导器、`disk/aster-data.img`、`run-qemu.sh`、README、截图 |
+| `aster-os-1.3.0-virt.img` | 8 MiB AsterFS 数据盘，配合 `aster-boot-disk-1.3.0.elf` 可验证"引导器读盘 → 验签 → 启动" |
+| `aster-boot-1.3.0.elf` | 自包含引导器（内嵌内核），Termux / 无 ISO 场景直接 `-kernel` 用 |
+| `aster-boot-disk-1.3.0.elf` | 盘引导器（156 KB），从 AsterFS 读内核并验签 |
 
 ```bash
-sh tools/mkrelease-phone.sh 1.2.3     # 重新打包 ISO + IMG
+sh tools/mkrelease-phone.sh 1.3.0     # 重新打包 ISO + IMG
 ```
 
 **说明**：Aster 是裸机加载，ISO 目前不是 UEFI/GRUB 引导盘——镜像里带一键启动脚本，
@@ -266,7 +266,7 @@ Termux 里不需要 ISO，也不需要 root 挂载：直接下内核 ELF 就行�
 
 ```bash
 pkg install qemu-system-aarch64-headless
-# 从 Release 下 aster-boot-1.2.3.elf 到当前目录
+# 从 Release 下 aster-boot-1.3.0.elf 到当前目录
 sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /path/to/elf
 # 手机装任意 VNC 客户端，连 127.0.0.1:5901
 ```
@@ -277,7 +277,7 @@ sh tools/termux-phone.sh                     # 或 sh tools/termux-phone.sh /pat
 从数据盘启动（引导器读 `kernel.0..n` → L1/L2/L3 验签 → 跳 EL1）：
 
 ```bash
-sh tools/termux-phone.sh --disk aster-os-1.2.3-virt.img
+sh tools/termux-phone.sh --disk aster-os-1.3.0-virt.img
 ```
 
 **两个常踩的坑**（黑屏、只显示 `Guest has not initialized the display (yet)` 基本都是这两条）：
@@ -285,8 +285,8 @@ sh tools/termux-phone.sh --disk aster-os-1.2.3-virt.img
 | 现象 | 原因 | 正确做法 |
 |---|---|---|
 | 屏幕一直 `Guest has not initialized the display` | 用了 `-device virtio-gpu-pci` | Aster 驱动的是 **virtio-mmio**，必须 `-device virtio-gpu-device` |
-| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.2.3.elf` |
-| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.2.3.elf` |
+| 挂 ISO 起不来 | ISO 是发行介质，不是 UEFI 引导盘 | 用 `-kernel` 传 `aster-boot-1.3.0.elf` |
+| 盘引导报地址重叠 | `-device loader` 加载 ELF 会撞 DTB 区（0x40000000） | 盘引导也用 `-kernel aster-boot-disk-1.3.0.elf` |
 | 有画面但没触摸 | 漏了 `-device virtio-tablet-device` | 触摸走 tablet 绝对坐标 |
 
 ## 结构

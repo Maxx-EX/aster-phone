@@ -191,10 +191,28 @@ fn read_line(buf: &mut [u8]) -> usize {
 
 
 static mut EXTREME: bool = false;
+/// ASECBoot 授权：DL 解锁与 Extreme 开启都必须先走完安全引导模式；
+/// 这个标志只在 ASECBoot 流程里被置位，终端命令不能绕过它。
+static mut ASEC_OK: bool = false;
 
 /// 给 auth 用：EXTREME 是否已解锁
 pub fn extreme_on() -> bool {
     unsafe { EXTREME }
+}
+
+/// ASECBoot 安全引导是否已在本次会话通过
+pub fn asec_authorized() -> bool {
+    unsafe { ASEC_OK }
+}
+
+/// ASECBoot 流程完成后由 UI 侧调用，授予本次会话的提权门禁
+pub fn mark_asec_done() {
+    unsafe { ASEC_OK = true; }
+}
+
+/// 统一的 Extreme 开关（ASECBoot 流程与终端都走这里）
+pub fn set_extreme(v: bool) {
+    unsafe { EXTREME = v; }
 }
 
 /// 命令行历史（手机端软键盘有 UP/DN 键，PC 端也复用：↑ = 0x90、↓ = 0x91 伪键）
@@ -408,6 +426,10 @@ fn cmd_dl(a: &str) {
             let code = it.next().unwrap_or("").trim();
             if code.is_empty() {
                 println!("  用法: dl unlock <16 位十六进制码>（用 ASTER 刷机软件生成）");
+                return;
+            }
+            if !unsafe { ASEC_OK } {
+                println!("  拒绝：DL 锁解锁必须先进入 ASECBoot 安全引导模式（设置 → 安全与隐私 → 安全权限）");
                 return;
             }
             if crate::dl::check_unlock(code) {
@@ -1154,11 +1176,15 @@ pub fn run() -> ! {
         }
 
         if line == "ex" || line == "ex on" {
-            if crate::dl::locked() {
-                println!("[EX] 拒绝：DL 锁还锁着。Extreme 等同安卓 root，先用刷机软件解锁：dl unlock <16 位码>");
+            if !unsafe { ASEC_OK } {
+                println!("[EX] 拒绝：开启 Extreme 必须先进入 ASECBoot 安全引导模式（设置 → 安全与隐私 → 安全权限）");
                 continue;
             }
-            unsafe { EXTREME = true };
+            if crate::dl::locked() {
+                println!("[EX] 拒绝：DL 锁还锁着。Extreme 等同安卓 root，先在 ASECBoot 里解开 DL 锁");
+                continue;
+            }
+            set_extreme(true);
             println!("[EX] Extreme 已开启，提示符变为 #，输入 ex off 退出");
             continue;
         }

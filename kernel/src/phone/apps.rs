@@ -428,8 +428,8 @@ const SET_G: [(&str, &[SetIt]); 4] = [
         SetIt { icon: icons::LOCK, hue: ACCENT, title: "安全权限", sub: "DL 锁 · Extreme 必经 ASECBoot", val: "已校验", vcol: GREEN, right: R_VALUE, act: 12 },
     ]),
     ("系统", &[
-        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.3.0", vcol: TEXT2, right: R_VALUE, act: 8 },
-        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.3.0", vcol: TEXT2, right: R_VALUE, act: 3 },
+        SetIt { icon: icons::UPDATE, hue: ACCENT, title: "系统与更新", sub: "A/B 槽 · 手动切换", val: "1.3.1", vcol: TEXT2, right: R_VALUE, act: 8 },
+        SetIt { icon: icons::ABOUT, hue: ACCENT, title: "关于手机", sub: "型号 · 内核 · 安全状态", val: "Aster 1.3.1", vcol: TEXT2, right: R_VALUE, act: 3 },
         SetIt { icon: icons::TERM, hue: AMBER, title: "开发者选项", sub: "已解锁 · 调试与诊断", val: "已解锁", vcol: AMBER, right: R_VALUE, act: 7 },
     ]),
 ];
@@ -515,7 +515,7 @@ fn app_settings(dy: i32) {
         }
         g += 1;
     }
-    text_c(W / 2, dy + 1432, "Aster Phone 1.3.0 · Rust no_std · 无定工作室", 16, TEXT3);
+    text_c(W / 2, dy + 1432, "Aster Phone 1.3.1 · Rust no_std · 无定工作室", 16, TEXT3);
 }
 
 fn settings_hit(_x: i32, y: i32, dy: i32) -> u8 {
@@ -546,7 +546,7 @@ const SU_RH: i32 = 100;
 
 fn app_sysupd(dy: i32) {
     let rows: [(&str, &str, u8, u32, &str); 5] = [
-        ("软件更新", "1.3.0 · A/B 双槽", icons::UPDATE, ACCENT, "1.3.0"),
+        ("软件更新", "1.3.1 · A/B 双槽", icons::UPDATE, ACCENT, "1.3.1"),
         ("语言和输入法", "简体中文 · 无第三方输入法", icons::TERM, PINK, "zh-CN"),
         ("日期和时间", "系统时钟 · UTC+8", icons::CLOCK, GREEN, "UTC+8"),
         ("重置", "未实现 · 不提供一键清空", icons::POWER, AMBER, "—"),
@@ -600,6 +600,7 @@ fn app_sysupd(dy: i32) {
     paint::panel(SET_PAD, chy, W - SET_PAD * 2, 300, 30, 20);
     text(SET_PAD + 24, chy + 22, "更新记录", 16, TEXT3);
     let log = [
+        ("1.3.1", "通知分组与优先级 · 设置持久化 · 崩溃自动恢复 · ASP 签名链验签与注册表落盘 · PC 刷机工具"),
         ("1.3.0", "ASECBoot 安全门禁 · 液态玻璃界面 · 滑动手感调优 · 设置与图标重构"),
         ("1.2.3", "英文比例字宽修正 · 窄字母不再被拉散 · 网络密码支持明文/掩码切换"),
         ("1.2.2", "商店行数与体积单位 · 网络密码条避让键盘 · 末行图标居中 · 通知卡间距"),
@@ -1047,7 +1048,7 @@ fn app_about(dy: i32) {
     icons::draw(icons::STAR, W / 2 - 48, dy + 162, 96, PINK);
     text_c(W / 2, dy + 286, "Aster Phone", 32, TEXT);
     // 版本号连点 5 次解锁开发者选项（规范 8.6 / 10.5：入口必须显式、且在关于页里）
-    text_c(W / 2, dy + 324, "1.3.0 · 雾白", 16, TEXT3);
+    text_c(W / 2, dy + 324, "1.3.1 · 雾白", 16, TEXT3);
 
     let rows: [(&str, &str); 10] = [
         ("内核", "aster-kernel 0.1.0"),

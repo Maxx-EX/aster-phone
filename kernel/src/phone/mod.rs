@@ -126,33 +126,68 @@ pub fn recent_clear() {
     }
 }
 
-// 通知对象列表（规范七.1/七.2）：渠道 / 标题 / 正文 / 来源应用，固定环形缓冲
+// 通知对象列表（规范七.1/七.2）：渠道 / 标题 / 正文 / 来源应用 / 优先级 / 点击动作
 #[derive(Clone, Copy)]
 pub struct Note {
-    pub app: u8, // 255 = 系统
+    pub app: u8,        // 255 = 系统
+    pub action: u8,     // 点击打开的应用 id；255 无动作
+    pub prio: u8,       // 0 低 1 普通 2 高
     pub icon: u8,
     pub hue: u32,
     pub channel: &'static str,
     pub title: &'static str,
     pub body: &'static str,
 }
-const NOTE_CAP: usize = 4;
+const NOTE_CAP: usize = 8;
 static mut NOTES: [Note; NOTE_CAP] = [
-    Note { app: 255, icon: icons::SHIELD, hue: PINK, channel: "系统", title: "开机完成 · 校验通过", body: "AVP 镜像与 EX3 签名均已通过" },
-    Note { app: 255, icon: icons::STAR, hue: ACCENT, channel: "系统", title: "桌面就绪 · 15 个内置应用", body: "最近任务与权限状态仅本会话有效" },
-    Note { app: 255, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
-    Note { app: 255, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
+    Note { app: 255, action: 255, prio: 2, icon: icons::SHIELD, hue: PINK, channel: "系统", title: "开机完成 · 校验通过", body: "AVP 镜像与 EX3 签名均已通过" },
+    Note { app: 255, action: 255, prio: 1, icon: icons::STAR, hue: ACCENT, channel: "系统", title: "桌面就绪 · 15 个内置应用", body: "最近任务与权限状态仅本会话有效" },
+    Note { app: 8, action: 8, prio: 1, icon: icons::STORE, hue: ACCENT, channel: "商店", title: "应用目录可用", body: "内置演示包可在商店页查看" },
+    Note { app: 9, action: 9, prio: 0, icon: icons::NET, hue: GREEN, channel: "网络", title: "已接入虚拟网络", body: "DHCP 分配地址 · 无射频硬件" },
+    Note { app: 255, action: 255, prio: 0, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
+    Note { app: 255, action: 255, prio: 0, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
+    Note { app: 255, action: 255, prio: 0, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
+    Note { app: 255, action: 255, prio: 0, icon: icons::SHIELD, hue: PINK, channel: "", title: "", body: "" },
 ];
-static mut NOTE_N: usize = 2;
+static mut NOTE_N: usize = 4;
+// 渲染顺序：按优先级降序（稳定排序），NOTE_ORDER[k] = 源 NOTES 下标
+static mut NOTE_ORDER: [u8; NOTE_CAP] = [0; NOTE_CAP];
 
 pub fn note_count() -> usize { unsafe { NOTE_N } }
 pub fn note_at(i: usize) -> &'static Note { unsafe { &NOTES[i % NOTE_CAP] } }
-pub fn note_push(app: u8, icon: u8, hue: u32, channel: &'static str, title: &'static str, body: &'static str) {
+
+fn note_reorder() {
     unsafe {
-        NOTES[NOTE_N % NOTE_CAP] = Note { app, icon, hue, channel, title, body };
-        NOTE_N += 1;
+        let mut k = 0;
+        while k < NOTE_N { NOTE_ORDER[k] = k as u8; k += 1; }
+        let mut i = 1;
+        while i < NOTE_N {
+            let cur = NOTE_ORDER[i];
+            let cp = NOTES[cur as usize].prio;
+            let mut m = i;
+            while m > 0 && NOTES[NOTE_ORDER[m - 1] as usize].prio < cp {
+                NOTE_ORDER[m] = NOTE_ORDER[m - 1];
+                m -= 1;
+            }
+            NOTE_ORDER[m] = cur;
+            i += 1;
+        }
     }
 }
+
+/// 第 k 个可见通知对应的源下标（已按优先级排序）
+pub fn note_order_at(k: usize) -> u8 { unsafe { NOTE_ORDER[k.min(NOTE_N)] } }
+
+pub fn note_push(app: u8, action: u8, prio: u8, icon: u8, hue: u32, channel: &'static str, title: &'static str, body: &'static str) {
+    unsafe {
+        NOTES[NOTE_N % NOTE_CAP] = Note { app, action, prio, icon, hue, channel, title, body };
+        NOTE_N += 1;
+        note_reorder();
+    }
+}
+
+/// 启动时把内置通知排好序（NOTE_ORDER 静态初值全 0，需要一次初始化）
+pub fn notes_init() { note_reorder(); }
 
 pub fn asp_count() -> usize { crate::asp::count() }
 pub fn asp_get(i: usize) -> Option<crate::asp::AspInfo> { crate::asp::get(i) }
@@ -160,6 +195,7 @@ pub fn asp_install_sample() -> Result<(), &'static str> {
     crate::asp::install(include_bytes!("../../../assets/asp/xingdemo.asp1"))
 }
 pub fn asp_uninstall(i: usize) { crate::asp::uninstall(i); }
+pub fn asp_launch(i: usize) -> Result<u64, &'static str> { crate::asp::launch(i) }
 
 pub fn dl_locked() -> bool { crate::dl::locked() }
 pub fn extreme_on_ui() -> bool { crate::shell::extreme_on() }
@@ -169,11 +205,57 @@ pub fn wall_index() -> usize { unsafe { WALL } }
 /// 回到桌面的时刻（解锁入场动效用）
 pub fn home_t0() -> u64 { unsafe { HOME_T0 } }
 pub fn debug_touch() -> bool { unsafe { DEBUG_TOUCH } }
-pub fn toggle_debug_touch() { unsafe { DEBUG_TOUCH = !DEBUG_TOUCH; } }
-pub fn cycle_wall() { unsafe { WALL = (WALL + 1) % 4; } }
+pub fn toggle_debug_touch() { unsafe { DEBUG_TOUCH = !DEBUG_TOUCH; cfg_save(); } }
+pub fn cycle_wall() { unsafe { WALL = (WALL + 1) % 4; cfg_save(); } }
 pub fn data_on() -> bool { unsafe { TRAY.data } }
-pub fn toggle_data() { unsafe { TRAY.data = !TRAY.data; toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); } }
+pub fn toggle_data() { unsafe { TRAY.data = !TRAY.data; cfg_save(); toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); } }
 pub fn replay_bootanim() { apps::anim_restart(); }
+
+// ---- 设置持久化：AsterFS 上的小配置文件 aster.cfg，重启后读回 ----
+const CFG_FILE: &str = "aster.cfg";
+
+fn cfg_save() {
+    unsafe {
+        let mut b = [0u8; 17];
+        b[0..4].copy_from_slice(b"ACF1");
+        b[4] = 1;
+        b[5] = WALL as u8;
+        b[6] = DEBUG_TOUCH as u8;
+        b[7] = TRAY.wifi as u8;
+        b[8] = TRAY.data as u8;
+        b[9] = TRAY.bt as u8;
+        b[10] = TRAY.dnd as u8;
+        b[11] = TRAY.bright as u8;
+        b[12] = TRAY.vol as u8;
+        let crc = crate::afs::crc32(&b[0..13]);
+        b[13..17].copy_from_slice(&crc.to_le_bytes());
+        if crate::afs::write_file(CFG_FILE, &b[..17]).is_ok() {
+            let _ = crate::afs::sync();
+        }
+    }
+}
+
+/// 开机从 AsterFS 读回上次设置；没有磁盘 / 文件 / CRC 不符就保持默认。
+pub fn cfg_load() {
+    let mut b = [0u8; 17];
+    if let Ok(n) = crate::afs::read_file(CFG_FILE, &mut b) {
+        if n >= 17 && &b[0..4] == b"ACF1" {
+            let crc = u32::from_le_bytes([b[13], b[14], b[15], b[16]]);
+            if crate::afs::crc32(&b[0..13]) == crc {
+                unsafe {
+                    WALL = (b[5] as usize) % 4;
+                    DEBUG_TOUCH = b[6] != 0;
+                    TRAY.wifi = b[7] != 0;
+                    TRAY.data = b[8] != 0;
+                    TRAY.bt = b[9] != 0;
+                    TRAY.dnd = b[10] != 0;
+                    TRAY.bright = b[11].clamp(12, 100) as i32;
+                    TRAY.vol = b[12].clamp(0, 100) as i32;
+                }
+            }
+        }
+    }
+}
 
 /// 串口自检/演示用：shell 里 `phone home|lock|shade|app <n>`。
 /// 只改 UI 状态，不伪造系统能力，方便截图与回归。
@@ -683,12 +765,25 @@ fn app_cell(x: i32, y: i32) -> i8 {
     -1
 }
 
+fn note_action(k: i32) {
+    unsafe {
+        let src = note_order_at(k as usize) as usize;
+        let nt = &NOTES[src];
+        if nt.action != 255 && (nt.action as usize) < apps::COUNT {
+            SHADE = 0;
+            open_app(nt.action);
+        } else {
+            toast("该通知没有可打开的应用");
+        }
+    }
+}
+
 fn shade_toggle(x: i32, y: i32) {
     match ui::shade_hit(x, y) {
-        0 => unsafe { TRAY.wifi = !TRAY.wifi; toast(if TRAY.wifi { "无线网络：开" } else { "无线网络：关" }); },
-        1 => unsafe { TRAY.data = !TRAY.data; toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); },
-        2 => unsafe { TRAY.bt = !TRAY.bt; toast(if TRAY.bt { "蓝牙：开（无射频硬件）" } else { "蓝牙：关" }); },
-        3 => unsafe { TRAY.dnd = !TRAY.dnd; toast(if TRAY.dnd { "勿扰：开" } else { "勿扰：关" }); },
+        0 => unsafe { TRAY.wifi = !TRAY.wifi; cfg_save(); toast(if TRAY.wifi { "无线网络：开" } else { "无线网络：关" }); },
+        1 => unsafe { TRAY.data = !TRAY.data; cfg_save(); toast(if TRAY.data { "移动数据：开" } else { "移动数据：关" }); },
+        2 => unsafe { TRAY.bt = !TRAY.bt; cfg_save(); toast(if TRAY.bt { "蓝牙：开（无射频硬件）" } else { "蓝牙：关" }); },
+        3 => unsafe { TRAY.dnd = !TRAY.dnd; cfg_save(); toast(if TRAY.dnd { "勿扰：开" } else { "勿扰：关" }); },
         4 => unsafe {
             let nx = x.clamp(ui::SL_TRACK_X, ui::SL_TRACK_X + ui::SL_TRACK_W);
             TRAY.bright = ((nx - ui::SL_TRACK_X) * 100 / ui::SL_TRACK_W).clamp(12, 100);
@@ -697,7 +792,8 @@ fn shade_toggle(x: i32, y: i32) {
             let nx = x.clamp(ui::SL_TRACK_X, ui::SL_TRACK_X + ui::SL_TRACK_W);
             TRAY.vol = ((nx - ui::SL_TRACK_X) * 100 / ui::SL_TRACK_W).clamp(0, 100);
         },
-        6 => toast("Aster 1.1 · 触摸与校验就绪"),
+        c @ 100..=102 => note_action(c - 100),
+        6 => toast("Aster · 通知中心就绪"),
         9 => {
             // 控制中心右上角的设置钮：真进设置，不是装饰
             unsafe { SHADE = 0; }
@@ -950,6 +1046,8 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
         BOOT_AVP_US = avp_us;
     }
     theme::init_stars();
+    notes_init();
+    cfg_load();
 
     let t0 = timer::now_ms();
     loop {
@@ -993,6 +1091,7 @@ pub fn start(hash_ok: bool, ex3_ok: bool, avp_us: u64) -> ! {
             if PENDING_POWER != 0 && now.saturating_sub(PWR_T0) >= 1400 {
                 let p = PENDING_POWER;
                 PENDING_POWER = 0;
+                cfg_save(); // 断电/重启前把当前设置落盘
                 if p == 1 { crate::power::reboot(); } else { crate::power::poweroff(); }
             }
         }

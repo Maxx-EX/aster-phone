@@ -372,6 +372,14 @@ pub fn shade_hit(x: i32, y: i32) -> i32 {
     }
     if x >= W - 32 - 52 && x < W - 32 && y >= 68 && y < 120 { return 9; }
     let nh = note_panel_h();
+    // 通知卡逐行命中：100+k = 第 k 条通知（已按优先级排序）
+    let vis = super::note_count().min(3);
+    let mut k = 0;
+    while k < vis {
+        let ry = NOTE_Y + 12 + k as i32 * 72;
+        if y >= ry - 4 && y < ry + 68 { return 100 + k as i32; }
+        k += 1;
+    }
     if y >= NOTE_Y - 6 && y < NOTE_Y + nh + 6 { return 6; }
     // 只有落在面板底部那条"抓手"区域才算点按收起；手指一路拖到面板外不应该顺手关掉
     if y >= NOTE_Y + nh + 10 && y <= SHADE_MAX { return 8; }
@@ -491,7 +499,7 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
     slider(0, tray.bright, icons::BRIGHT, "亮度");
     slider(1, tray.vol, icons::VOL, "音量");
 
-    // 通知对象列表：渠道 / 标题 / 正文 / 来源应用，空态给"没有通知"
+    // 通知对象列表：渠道 / 标题 / 正文 / 来源应用 / 优先级，空态给"没有通知"
     let nx = 24;
     let nw = W - 48;
     let ny = NOTE_Y;
@@ -506,12 +514,20 @@ pub fn shade(height: i32, wall: usize, tray: &Tray) {
         let vis = n.min(3);
         let mut i = 0;
         while i < vis {
-            let nt = super::note_at(i);
+            let src = super::note_order_at(i);
+            let nt = super::note_at(src as usize);
             let ry = ny + 12 + i as i32 * 72;
             rrect_a(nx + 18, ry, 40, 40, 13, paint::mix(0xFFFFFF, nt.hue, 34), 255);
             icons::draw(nt.icon, nx + 26, ry + 8, 24, paint::mix(TEXT, nt.hue, 60));
             text(nx + 72, ry + 2, nt.channel, 16, TEXT3);
-            text_r(nx + nw - 18, ry + 2, "刚刚", 16, TEXT3);
+            // 优先级标识：高 / 普通 / 低
+            let (prio_txt, prio_col) = match nt.prio {
+                2 => ("高", PINK),
+                0 => ("低", TEXT3),
+                _ => ("普通", TEXT2),
+            };
+            text_r(nx + nw - 64, ry + 2, prio_txt, 16, prio_col);
+            text_r(nx + nw - 18, ry + 2, "·", 16, TEXT3);
             text(nx + 72, ry + 24, nt.title, 22, TEXT);
             text(nx + 18, ry + 48, nt.body, 16, TEXT2);
             i += 1;

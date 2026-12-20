@@ -205,11 +205,18 @@ pub fn app_store(dy: i32) {
             text_r(W - 188, ry + 52, crate::asp::cat_label(info.cat), 16, TEXT3);
             let mut sh = [0u8; 9];
             let shs = sha4(&mut sh, info.sha);
-            let sig = if info.signed { "已签名槽" } else { "未签名" };
-            text(100, ry + 84, shs, 16, if info.signed { GREEN } else { TEXT3 });
-            text(100 + text_w(shs, 16) + 12, ry + 84, sig, 16, if info.signed { GREEN } else { TEXT3 });
+            let sig = if info.signed { "链验通过" } else { "未签名" };
+            let sig_col = if info.signed { GREEN } else { TEXT3 };
+            text(100, ry + 84, shs, 16, sig_col);
+            text(100 + text_w(shs, 16) + 12, ry + 84, sig, 16, sig_col);
             if info.staged {
                 text_r(W - 188, ry + 84, "预置", 16, ACCENT_DEEP);
+            } else if !info.held {
+                text_r(W - 188, ry + 84, "载荷未保留", 16, TEXT3);
+            }
+            // 运行钮：只有内存里保留着载荷的条目可点；卸载钮在其右侧。
+            if info.held {
+                btn(W - 280, ry + 30, 92, 52, "运行", true);
             }
             btn(W - 168, ry + 30, 132, 52, "卸载", false);
             k += 1;
@@ -220,7 +227,7 @@ pub fn app_store(dy: i32) {
         }
         let by = list_y + ST_ROWS * (rh + 10) + 16;
         btn(24, by, W - 48, 64, "装入内置示例包", true);
-        text_c(W / 2, by + 92, "签名链校验未接入：未签名包只标完整性通过，不标可信", 16, TEXT3);
+        text_c(W / 2, by + 92, "注册表已落盘；载荷仅保留在内存，重启后需重新安装", 16, TEXT3);
     } else {
         // 原生包分页
         let page = unsafe { ST_PAGE };
@@ -330,15 +337,25 @@ pub fn store_hit(x: i32, y: i32, dy: i32) -> u8 {
             k += 1;
         }
     } else {
-        // ASP 注册表：行内卸载 + 底部装入示例
+        // ASP 注册表：行内运行 / 卸载 + 底部装入示例
         let n = super::asp_count() as i32;
         let mut k = 0;
         while k < n && k < ST_ROWS {
             let ry = list_y + k * (rh + 10);
-            if y >= ry + 24 && y < ry + 92 && x >= W - 168 && x <= W - 36 {
-                super::asp_uninstall(k as usize);
-                super::toast("已卸载 ASP 包");
-                return 6;
+            let info = super::asp_get(k as usize).unwrap();
+            if y >= ry + 24 && y < ry + 92 {
+                if x >= W - 280 && x < W - 188 && info.held {
+                    match super::asp_launch(k as usize) {
+                        Ok(_) => super::toast("程序已拉起"),
+                        Err(e) => super::toast(e),
+                    }
+                    return 6;
+                }
+                if x >= W - 168 && x <= W - 36 {
+                    super::asp_uninstall(k as usize);
+                    super::toast("已卸载 ASP 包");
+                    return 6;
+                }
             }
             k += 1;
         }
@@ -783,7 +800,7 @@ pub fn app_update(dy: i32) {
     card(24, y, W - 48, 244, 34);
     icons::draw(icons::UPDATE, 44, y + 30, 52, ACCENT);
     text(112, y + 28, "Aster Phone", 16, TEXT3);
-    text(112, y + 50, "1.3.0 · 雾白", 32, TEXT);
+    text(112, y + 50, "1.3.1 · 雾白", 32, TEXT);
     text(112, y + 96, "A/B 双槽 · AUP1 更新包 · 校验后再切换", 16, TEXT2);
     hline(48, y + 132, W - 96);
     text(48, y + 148, "内置版本", 16, TEXT3);

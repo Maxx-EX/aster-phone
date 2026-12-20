@@ -84,7 +84,7 @@ fn paint(title: &str, subtitle: &str, note: &str, rows: &[(&str, u64)]) {
     if !note.is_empty() {
         fb::draw_text(x0, foot_y + 22, note, C_DIM, 1);
     }
-    let brand = "ASTER 0.9 · MAXX-EX";
+    let brand = "无定工作室";
     let bw = fb::text_len(brand, 1);
     if w > bw + 40 {
         fb::draw_text(w - bw - 24, foot_y, brand, C_DIM, 1);
@@ -92,6 +92,9 @@ fn paint(title: &str, subtitle: &str, note: &str, rows: &[(&str, u64)]) {
 
     fb::present();
 }
+
+/// 崩溃后自动重启的等待时长（毫秒）：先把现场证据留在串口和屏上，再复位。
+const CRASH_REBOOT_DELAY_MS: u64 = 5000;
 
 /// 停机并出证据。`rows` 是 (标签, 值) 列表，串口按 `{:#018x}` 打，屏幕按定宽打。
 pub fn show(title: &str, subtitle: &str, note: &str, rows: &[(&str, u64)]) -> ! {
@@ -106,11 +109,22 @@ pub fn show(title: &str, subtitle: &str, note: &str, rows: &[(&str, u64)]) -> ! 
     if fb::available() {
         paint(title, subtitle, note, rows);
         crate::println!("[CRASH] 崩溃屏已绘制 {}x{}", fb::width(), fb::height());
+        // 倒计时后自动复位：先把屏上数字走完，再走 PSCI SYSTEM_RESET。
+        let t0 = crate::timer::now_ms();
+        let mut last = u64::MAX;
+        while crate::timer::now_ms().saturating_sub(t0) < CRASH_REBOOT_DELAY_MS {
+            let left = (CRASH_REBOOT_DELAY_MS - crate::timer::now_ms().saturating_sub(t0)) / 1000;
+            if left != last {
+                last = left;
+                crate::println!("[CRASH] {} 秒后自动复位", left);
+            }
+            core::hint::spin_loop();
+        }
+        crate::println!("[CRASH] 自动复位");
+        crate::power::reboot();
     } else {
-        crate::println!("[CRASH] 没有显示设备，证据只在串口");
-    }
-    crate::println!("  系统已停机，需要复位。");
-    loop {
-        unsafe { core::arch::asm!("wfe") };
+        crate::println!("[CRASH] 没有显示设备，证据只在串口；等待 5 秒后复位");
+        crate::timer::spin_ms(CRASH_REBOOT_DELAY_MS);
+        crate::power::reboot();
     }
 }
